@@ -730,7 +730,7 @@ export default function UniversalMerchandisingPanel() {
                       onChange={(e) =>
                         setEditingItem({
                           ...editingItem,
-                          placement: { ...editingItem.placement!, slot: e.target.value as any },
+                          placement: { ...(editingItem.placement || {}), slot: e.target.value as any },
                         })
                       }
                       style={{ width: "100%", padding: "8px 12px", border: "1px solid #D1D5DB", borderRadius: "4px" }}
@@ -752,7 +752,7 @@ export default function UniversalMerchandisingPanel() {
                       onChange={(e) =>
                         setEditingItem({
                           ...editingItem,
-                          placement: { ...editingItem.placement!, priority: Number(e.target.value) },
+                          placement: { ...(editingItem.placement || {}), priority: Number(e.target.value) },
                         })
                       }
                       style={{ width: "100%", padding: "8px 12px", border: "1px solid #D1D5DB", borderRadius: "4px" }}
@@ -771,7 +771,7 @@ export default function UniversalMerchandisingPanel() {
                     onChange={(e) =>
                       setEditingItem({
                         ...editingItem,
-                        content: { ...editingItem.content!, headline: e.target.value },
+                        content: { ...(editingItem.content || {}), headline: e.target.value },
                       })
                     }
                     style={{ width: "100%", padding: "8px 12px", border: "1px solid #D1D5DB", borderRadius: "4px" }}
@@ -790,7 +790,7 @@ export default function UniversalMerchandisingPanel() {
                           setEditingItem({
                             ...editingItem,
                             content: {
-                              ...editingItem.content!,
+                              ...(editingItem.content || {}),
                               items: [
                                 ...currentItems,
                                 { id: String(Date.now()), text: "✦ New Announcement Item" },
@@ -814,7 +814,7 @@ export default function UniversalMerchandisingPanel() {
                             updated[idx] = { ...updated[idx], text: e.target.value };
                             setEditingItem({
                               ...editingItem,
-                              content: { ...editingItem.content!, items: updated },
+                              content: { ...(editingItem.content || {}), items: updated },
                             });
                           }}
                           placeholder="Item text..."
@@ -828,7 +828,7 @@ export default function UniversalMerchandisingPanel() {
                             updated[idx] = { ...updated[idx], link: e.target.value };
                             setEditingItem({
                               ...editingItem,
-                              content: { ...editingItem.content!, items: updated },
+                              content: { ...(editingItem.content || {}), items: updated },
                             });
                           }}
                           placeholder="Optional link (/shop)..."
@@ -840,7 +840,7 @@ export default function UniversalMerchandisingPanel() {
                             const updated = (editingItem.content?.items || []).filter((_, i) => i !== idx);
                             setEditingItem({
                               ...editingItem,
-                              content: { ...editingItem.content!, items: updated },
+                              content: { ...(editingItem.content || {}), items: updated },
                             });
                           }}
                           style={{ background: "#FEE2E2", color: "#B91C1C", border: "none", borderRadius: "4px", padding: "0 8px", cursor: "pointer" }}
@@ -868,9 +868,9 @@ export default function UniversalMerchandisingPanel() {
                             setEditingItem({
                               ...editingItem,
                               content: {
-                                ...editingItem.content!,
+                                ...(editingItem.content || {}),
                                 gamification: {
-                                  ...editingItem.content?.gamification!,
+                                  ...(editingItem.content?.gamification || {}),
                                   thresholdType: e.target.value as any,
                                 },
                               },
@@ -892,9 +892,9 @@ export default function UniversalMerchandisingPanel() {
                             setEditingItem({
                               ...editingItem,
                               content: {
-                                ...editingItem.content!,
+                                ...(editingItem.content || {}),
                                 gamification: {
-                                  ...editingItem.content?.gamification!,
+                                  ...(editingItem.content?.gamification || {}),
                                   progressLabelFormat: e.target.value,
                                 },
                               },
@@ -914,9 +914,9 @@ export default function UniversalMerchandisingPanel() {
                           setEditingItem({
                             ...editingItem,
                             content: {
-                              ...editingItem.content!,
+                              ...(editingItem.content || {}),
                               gamification: {
-                                ...editingItem.content?.gamification!,
+                                ...(editingItem.content?.gamification || {}),
                                 successTitle: e.target.value,
                               },
                             },
@@ -943,8 +943,8 @@ export default function UniversalMerchandisingPanel() {
                           setEditingItem({
                             ...editingItem,
                             content: {
-                              ...editingItem.content!,
-                              styling: { ...editingItem.content?.styling!, backgroundColor: e.target.value },
+                              ...(editingItem.content || {}),
+                              styling: { ...(editingItem.content?.styling || {}), backgroundColor: e.target.value },
                             },
                           })
                         }
@@ -960,8 +960,8 @@ export default function UniversalMerchandisingPanel() {
                           setEditingItem({
                             ...editingItem,
                             content: {
-                              ...editingItem.content!,
-                              styling: { ...editingItem.content?.styling!, textColor: e.target.value },
+                              ...(editingItem.content || {}),
+                              styling: { ...(editingItem.content?.styling || {}), textColor: e.target.value },
                             },
                           })
                         }
@@ -977,8 +977,8 @@ export default function UniversalMerchandisingPanel() {
                           setEditingItem({
                             ...editingItem,
                             content: {
-                              ...editingItem.content!,
-                              styling: { ...editingItem.content?.styling!, accentColor: e.target.value },
+                              ...(editingItem.content || {}),
+                              styling: { ...(editingItem.content?.styling || {}), accentColor: e.target.value },
                             },
                           })
                         }
@@ -1080,7 +1080,7 @@ export default function UniversalMerchandisingPanel() {
                             else current.delete(dev as DeviceTarget);
                             setEditingItem({
                               ...editingItem,
-                              targeting: { ...editingItem.targeting!, devices: Array.from(current) },
+                              targeting: { ...(editingItem.targeting || {}), devices: Array.from(current) },
                             });
                           }}
                         />

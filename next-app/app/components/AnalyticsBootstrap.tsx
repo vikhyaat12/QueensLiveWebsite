@@ -21,21 +21,6 @@ interface PublicConfig {
  *    so existing component call-sites keep working.
  */
 export default function AnalyticsBootstrap() {
-  useEffect(() => {
-    // Bridge legacy helpers IMMEDIATELY so no early events are lost,
-    // then start vendor loading once config arrives.
-    bridgeLegacyHelpers();
-    let cancelled = false;
-    fetch("/api/analytics/config")
-      .then((r) => r.json())
-      .then((data: { config?: PublicConfig }) => {
-        if (cancelled || !data.config) return;
-        QueensCareAnalytics.start(data.config);
-      })
-      .catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
-
   // Bridge existing window.__qc_track_* call-sites to the unified layer.
   // IMPORTANT: chain to (not replace) AnalyticsTracker's recorders so the
   // internal analytics DB keeps receiving events; we ADD vendor forwarding.
@@ -70,6 +55,21 @@ export default function AnalyticsBootstrap() {
       };
     }
   }
+
+  useEffect(() => {
+    // Bridge legacy helpers IMMEDIATELY so no early events are lost,
+    // then start vendor loading once config arrives.
+    bridgeLegacyHelpers();
+    let cancelled = false;
+    fetch("/api/analytics/config")
+      .then((r) => r.json())
+      .then((data: { config?: PublicConfig }) => {
+        if (cancelled || !data.config) return;
+        QueensCareAnalytics.start(data.config);
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   return null;
 }
