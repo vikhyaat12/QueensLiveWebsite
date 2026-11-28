@@ -1,5 +1,5 @@
 import "server-only";
-import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from "fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, renameSync, unlinkSync } from "fs";
 import { join, resolve } from "path";
 import { assertDbReady } from "@/lib/prisma";
 
@@ -1607,11 +1607,26 @@ function readFromDisk(): LocalDbSchema {
     }
   } catch {}
 
+function atomicWriteFile(filePath: string, data: string): void {
+  ensureDataDir();
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    writeFileSync(tmpPath, data, "utf-8");
+    renameSync(tmpPath, filePath);
+  } catch {
+    try {
+      writeFileSync(filePath, data, "utf-8");
+      if (existsSync(tmpPath)) {
+        unlinkSync(tmpPath);
+      }
+    } catch {}
+  }
+}
+
   // First-time init: write seed data to DB_FILE
   const initialized: LocalDbSchema = structuredClone(initialSeedData);
   try {
-    ensureDataDir();
-    writeFileSync(DB_FILE, JSON.stringify(initialized, null, 2), "utf-8");
+    atomicWriteFile(DB_FILE, JSON.stringify(initialized, null, 2));
   } catch {}
   return initialized;
 }
@@ -1649,9 +1664,8 @@ export const fileDb = {
       return;
     }
     if (!_cachedData) return;
-    ensureDataDir();
     try {
-      writeFileSync(DB_FILE, JSON.stringify(_cachedData, null, 2), "utf-8");
+      atomicWriteFile(DB_FILE, JSON.stringify(_cachedData, null, 2));
       // Update our own mtime cache so we don't re-read what we just wrote
       _cacheMtimeMs = getFileMtimeMs();
     } catch {}
