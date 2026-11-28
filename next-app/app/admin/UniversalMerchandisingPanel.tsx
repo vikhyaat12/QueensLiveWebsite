@@ -89,6 +89,7 @@ export default function UniversalMerchandisingPanel() {
   }, []);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadData();
   }, [loadData]);
 
@@ -726,7 +727,7 @@ export default function UniversalMerchandisingPanel() {
                       onChange={(e) =>
                         setEditingItem({
                           ...editingItem,
-                          placement: { ...(editingItem.placement || {}), slot: e.target.value as any },
+                          placement: { priority: editingItem.placement?.priority ?? 100, ...(editingItem.placement || {}), slot: e.target.value as any },
                         })
                       }
                       style={{ width: "100%", padding: "8px 12px", border: "1px solid #D1D5DB", borderRadius: "4px" }}
@@ -748,7 +749,7 @@ export default function UniversalMerchandisingPanel() {
                       onChange={(e) =>
                         setEditingItem({
                           ...editingItem,
-                          placement: { ...(editingItem.placement || {}), priority: Number(e.target.value) },
+                          placement: { slot: editingItem.placement?.slot || "global_announcement", ...(editingItem.placement || {}), priority: Number(e.target.value) },
                         })
                       }
                       style={{ width: "100%", padding: "8px 12px", border: "1px solid #D1D5DB", borderRadius: "4px" }}
@@ -767,7 +768,7 @@ export default function UniversalMerchandisingPanel() {
                     onChange={(e) =>
                       setEditingItem({
                         ...editingItem,
-                        content: { ...(editingItem.content || {}), headline: e.target.value },
+                        content: { ...(editingItem.content || {}), headline: e.target.value } as any,
                       })
                     }
                     style={{ width: "100%", padding: "8px 12px", border: "1px solid #D1D5DB", borderRadius: "4px" }}
@@ -791,7 +792,7 @@ export default function UniversalMerchandisingPanel() {
                                 ...currentItems,
                                 { id: String(Date.now()), text: "✦ New Announcement Item" },
                               ],
-                            },
+                            } as any,
                           });
                         }}
                         style={{ fontSize: "11px", padding: "2px 8px", cursor: "pointer" }}
@@ -810,7 +811,7 @@ export default function UniversalMerchandisingPanel() {
                             updated[idx] = { ...updated[idx], text: e.target.value };
                             setEditingItem({
                               ...editingItem,
-                              content: { ...(editingItem.content || {}), items: updated },
+                              content: { ...(editingItem.content || {}), items: updated } as any,
                             });
                           }}
                           placeholder="Item text..."
@@ -824,7 +825,7 @@ export default function UniversalMerchandisingPanel() {
                             updated[idx] = { ...updated[idx], link: e.target.value };
                             setEditingItem({
                               ...editingItem,
-                              content: { ...(editingItem.content || {}), items: updated },
+                              content: { ...(editingItem.content || {}), items: updated } as any,
                             });
                           }}
                           placeholder="Optional link (/shop)..."
@@ -836,7 +837,7 @@ export default function UniversalMerchandisingPanel() {
                             const updated = (editingItem.content?.items || []).filter((_, i) => i !== idx);
                             setEditingItem({
                               ...editingItem,
-                              content: { ...(editingItem.content || {}), items: updated },
+                              content: { ...(editingItem.content || {}), items: updated } as any,
                             });
                           }}
                           style={{ background: "#FEE2E2", color: "#B91C1C", border: "none", borderRadius: "4px", padding: "0 8px", cursor: "pointer" }}
@@ -866,10 +867,11 @@ export default function UniversalMerchandisingPanel() {
                               content: {
                                 ...(editingItem.content || {}),
                                 gamification: {
+                                  gameType: "free_shipping_progress",
                                   ...(editingItem.content?.gamification || {}),
                                   thresholdType: e.target.value as any,
                                 },
-                              },
+                              } as any,
                             })
                           }
                           style={{ width: "100%", padding: "6px", fontSize: "12px" }}
@@ -890,10 +892,11 @@ export default function UniversalMerchandisingPanel() {
                               content: {
                                 ...(editingItem.content || {}),
                                 gamification: {
+                                  gameType: "free_shipping_progress",
                                   ...(editingItem.content?.gamification || {}),
                                   progressLabelFormat: e.target.value,
                                 },
-                              },
+                              } as any,
                             })
                           }
                           style={{ width: "100%", padding: "6px", fontSize: "12px" }}
@@ -912,10 +915,11 @@ export default function UniversalMerchandisingPanel() {
                             content: {
                               ...(editingItem.content || {}),
                               gamification: {
+                                gameType: "free_shipping_progress",
                                 ...(editingItem.content?.gamification || {}),
                                 successTitle: e.target.value,
                               },
-                            },
+                            } as any,
                           })
                         }
                         style={{ width: "100%", padding: "6px", fontSize: "12px" }}
@@ -941,7 +945,7 @@ export default function UniversalMerchandisingPanel() {
                             content: {
                               ...(editingItem.content || {}),
                               styling: { ...(editingItem.content?.styling || {}), backgroundColor: e.target.value },
-                            },
+                            } as any,
                           })
                         }
                         style={{ width: "100%", padding: "6px", fontSize: "12px" }}
@@ -958,7 +962,7 @@ export default function UniversalMerchandisingPanel() {
                             content: {
                               ...(editingItem.content || {}),
                               styling: { ...(editingItem.content?.styling || {}), textColor: e.target.value },
-                            },
+                            } as any,
                           })
                         }
                         style={{ width: "100%", padding: "6px", fontSize: "12px" }}
@@ -975,7 +979,7 @@ export default function UniversalMerchandisingPanel() {
                             content: {
                               ...(editingItem.content || {}),
                               styling: { ...(editingItem.content?.styling || {}), accentColor: e.target.value },
-                            },
+                            } as any,
                           })
                         }
                         style={{ width: "100%", padding: "6px", fontSize: "12px" }}

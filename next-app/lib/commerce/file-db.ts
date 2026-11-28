@@ -1573,6 +1573,22 @@ function ensureDataDir() {
   } catch {}
 }
 
+function atomicWriteFile(filePath: string, data: string): void {
+  ensureDataDir();
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+  try {
+    writeFileSync(tmpPath, data, "utf-8");
+    renameSync(tmpPath, filePath);
+  } catch {
+    try {
+      writeFileSync(filePath, data, "utf-8");
+      if (existsSync(tmpPath)) {
+        unlinkSync(tmpPath);
+      }
+    } catch {}
+  }
+}
+
 function readFromDisk(): LocalDbSchema {
   ensureDataDir();
   try {
@@ -1606,22 +1622,6 @@ function readFromDisk(): LocalDbSchema {
       }
     }
   } catch {}
-
-function atomicWriteFile(filePath: string, data: string): void {
-  ensureDataDir();
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
-  try {
-    writeFileSync(tmpPath, data, "utf-8");
-    renameSync(tmpPath, filePath);
-  } catch {
-    try {
-      writeFileSync(filePath, data, "utf-8");
-      if (existsSync(tmpPath)) {
-        unlinkSync(tmpPath);
-      }
-    } catch {}
-  }
-}
 
   // First-time init: write seed data to DB_FILE
   const initialized: LocalDbSchema = structuredClone(initialSeedData);

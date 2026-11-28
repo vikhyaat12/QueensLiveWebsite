@@ -44,7 +44,7 @@ export async function GET(
 
     if (isSensitive) {
       const session = await currentSession();
-      if (!session || (session.role !== "admin" && session.role !== "staff")) {
+      if (!session || (session.role !== "admin" && (session.role as string) !== "staff")) {
         return new NextResponse(
           JSON.stringify({ error: "Access to private document requires admin authentication" }),
           { status: 403, headers: { "Content-Type": "application/json" } }

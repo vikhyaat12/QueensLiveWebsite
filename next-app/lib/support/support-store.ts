@@ -191,7 +191,7 @@ export const supportStore = {
     const convs = fileDb.collection("supportConversations") as Array<Record<string, unknown>>;
     
     // Find active non-closed conversation for this visitor or customer
-    let existing = convs.find((c) => {
+    const existing = convs.find((c) => {
       if (c.status === "closed") return false;
       if (customerUser?.id && c.customerId === customerUser.id) return true;
       return c.visitorId === visitorId;

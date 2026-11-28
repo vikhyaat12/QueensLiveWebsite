@@ -276,7 +276,7 @@ export default function CinematicHeroStage({
     let frameId = 0;
     const startTime = performance.now();
     let isVisible = true;
-    const mouseRef = useRef({ x: 0, y: 0 });
+    const mouseRef = { current: { x: 0, y: 0 } };
 
     const animate = () => {
       if (!isVisible) return;
