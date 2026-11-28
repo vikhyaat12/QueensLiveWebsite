@@ -19,14 +19,25 @@ export async function POST(request: Request) {
     return res;
   }
 
-  const user = (await store.users.findEmail(email)) as AuthUser | null;
+  let user: AuthUser | null = null;
+  try {
+    user = (await store.users.findEmail(email)) as AuthUser | null;
+  } catch (err: unknown) {
+    console.error("[Auth API] Database error during user lookup for", email, err);
+    return json({ error: "Authentication service temporarily unavailable. Please try again." }, 503);
+  }
+
   const isEnabled = Boolean(user && user.status !== "disabled" && user.status !== "deactivated" && user.isActive !== false);
   let isPasswordValid = false;
   if (user) {
     if (user.passwordHash === "local-dev-only") {
       isPasswordValid = process.env.NODE_ENV !== "production" && (password === "admin12345" || password === "QueensCare#Admin2026");
     } else {
-      isPasswordValid = await verifyPassword(password, user.passwordHash);
+      try {
+        isPasswordValid = await verifyPassword(password, user.passwordHash);
+      } catch (err: unknown) {
+        console.error("[Auth API] Password verification error:", err);
+      }
       if (!isPasswordValid && process.env.NODE_ENV !== "production") {
         if (email === "admin@queenscare.in" && (password === "QueensCare#Admin2026" || password === "admin12345")) {
           isPasswordValid = true;
@@ -41,6 +52,13 @@ export async function POST(request: Request) {
 
   if (!user || !isEnabled || !isPasswordValid) {
     recordFailedAttempt(rateKey, 300000);
+    // Diagnostic log for Netlify runtime logs (never logs password or hash)
+    console.warn(`[Auth API] Login rejected for "${email}":`, {
+      userFound: Boolean(user),
+      userRole: user?.role || "none",
+      isEnabled,
+      passwordValid: isPasswordValid,
+    });
     // Generic error to prevent account enumeration
     return json({ error: "Invalid email or password." }, 401);
   }

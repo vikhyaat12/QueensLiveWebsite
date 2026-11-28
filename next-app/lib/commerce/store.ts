@@ -183,10 +183,65 @@ export const store = {
 		},
 		findEmail: async (email: string): Promise<AuthUser | null> => {
 			if (hasDatabaseUrl) {
-				const user = await prisma.user.findFirst({
-					where: { email: { equals: email, mode: "insensitive" } },
-				});
-				return (user as unknown as AuthUser) || null;
+				try {
+					const user = await prisma.user.findFirst({
+						where: { email: { equals: email, mode: "insensitive" } },
+					});
+					if (user) {
+						// Ensure Prisma stays synchronized if local-db has a newer tokenVersion (e.g. password was reset)
+						try {
+							const localUser = fileDb.findOne("users", (u) => String(u.email).toLowerCase() === email.toLowerCase()) as unknown as AuthUser | null;
+							if (localUser && (localUser.tokenVersion || 0) > (user.tokenVersion || 0) && localUser.passwordHash) {
+								const updated = await prisma.user.update({
+									where: { id: user.id },
+									data: {
+										passwordHash: localUser.passwordHash,
+										tokenVersion: localUser.tokenVersion,
+										role: localUser.role,
+										status: localUser.status || "active",
+										isActive: localUser.isActive !== false,
+									},
+								});
+								return updated as unknown as AuthUser;
+							}
+						} catch {}
+						return (user as unknown as AuthUser);
+					}
+				} catch (err) {
+					console.error("[store.users.findEmail] Prisma lookup failed:", err);
+				}
+				// Resilient bootstrap/fallback: if user exists in local-db.json, synchronize to PostgreSQL
+				try {
+					const localUser = fileDb.findOne("users", (u) => String(u.email).toLowerCase() === email.toLowerCase()) as unknown as AuthUser | null;
+					if (localUser && localUser.passwordHash) {
+						try {
+							const bootstrapped = await prisma.user.upsert({
+								where: { email: localUser.email.toLowerCase() },
+								update: {
+									passwordHash: localUser.passwordHash,
+									role: localUser.role,
+									tokenVersion: localUser.tokenVersion || 1,
+									status: localUser.status || "active",
+									isActive: localUser.isActive !== false,
+								},
+								create: {
+									id: localUser.id || `usr-${randomUUID().slice(0, 8)}`,
+									email: localUser.email.toLowerCase(),
+									name: localUser.name || "User",
+									role: localUser.role,
+									passwordHash: localUser.passwordHash,
+									status: localUser.status || "active",
+									isActive: localUser.isActive !== false,
+									tokenVersion: localUser.tokenVersion || 1,
+								},
+							});
+							return bootstrapped as unknown as AuthUser;
+						} catch {
+							return localUser;
+						}
+					}
+				} catch {}
+				return null;
 			}
 			assertDbReady();
 			const item = fileDb.findOne("users", (u) => String(u.email).toLowerCase() === email.toLowerCase());
@@ -194,8 +249,17 @@ export const store = {
 		},
 		byId: async (id: string): Promise<AuthUser | null> => {
 			if (hasDatabaseUrl) {
-				const user = await prisma.user.findUnique({ where: { id } });
-				return (user as unknown as AuthUser) || null;
+				try {
+					const user = await prisma.user.findUnique({ where: { id } });
+					if (user) return (user as unknown as AuthUser);
+				} catch (err) {
+					console.error("[store.users.byId] Prisma lookup failed:", err);
+				}
+				try {
+					const localItem = fileDb.findOne("users", (u) => u.id === id);
+					if (localItem) return (localItem as unknown as AuthUser);
+				} catch {}
+				return null;
 			}
 			assertDbReady();
 			const item = fileDb.findOne("users", (u) => u.id === id);

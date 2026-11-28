@@ -24,7 +24,7 @@
 
 [build]
   base = "next-app"
-  command = "npx prisma migrate deploy && npm run build"
+  command = "npx prisma migrate deploy && node scripts/sync-admin-to-postgres.mjs && npm run build"
   # Netlify ignores `publish` for the Next.js runtime, but setting it keeps
   # the dashboard from assuming a static publish directory at the repo root.
   publish = ".next"
