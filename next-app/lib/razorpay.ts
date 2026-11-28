@@ -3,7 +3,12 @@ import { paymentGatewayStore } from "./commerce/store-extensions";
 
 export async function createRazorpayOrder(receipt:string, amount:number) {
   const keyId=process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID, secret=process.env.RAZORPAY_KEY_SECRET;
-  if(!keyId||!secret) return { mode:"local" as const, id:`order_local_${receipt}`, amount, currency:"INR" };
+  if(!keyId||!secret) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("Razorpay credentials are not configured in production.");
+    }
+    return { mode:"local" as const, id:`order_local_${receipt}`, amount, currency:"INR" };
+  }
   const authorization=Buffer.from(`${keyId}:${secret}`).toString("base64");
   const response=await fetch("https://api.razorpay.com/v1/orders",{method:"POST",headers:{Authorization:`Basic ${authorization}`,"Content-Type":"application/json"},body:JSON.stringify({amount,currency:"INR",receipt,payment_capture:1,notes:{orderId:receipt}})});
   if(!response.ok) throw new Error("Payment provider could not create an order.");
@@ -34,7 +39,7 @@ export async function verifyPaymentSignature(razorpayOrderId: string, razorpayPa
 
   // If order was created in local/demo mode without live secret
   if (!secret) {
-    if (razorpayOrderId.startsWith("order_local_")) return true;
+    if (process.env.NODE_ENV !== "production" && razorpayOrderId.startsWith("order_local_")) return true;
     return false;
   }
 

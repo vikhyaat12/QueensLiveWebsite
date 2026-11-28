@@ -3,7 +3,7 @@ import { promisify } from "util";
 import { cookies } from "next/headers";
 import type { Role, User } from "./commerce/types";
 const scrypt=promisify(scryptCallback);
-export function authSecret(){const value=process.env.AUTH_SECRET;if(process.env.NODE_ENV==="production"&&!value)throw new Error("AUTH_SECRET must be configured in production.");return value||"queens-care-local-development-secret-change-before-deployment";}
+export function authSecret(){const value=process.env.AUTH_SECRET||process.env.JWT_SECRET;if(process.env.NODE_ENV==="production"&&!value)throw new Error("AUTH_SECRET or JWT_SECRET must be configured in production.");return value||"queens-care-local-development-secret-change-before-deployment";}
 const encode=(value:object)=>Buffer.from(JSON.stringify(value)).toString("base64url");
 export async function hashPassword(password:string){const salt=randomBytes(16).toString("hex"),derived=await scrypt(password,salt,64) as Buffer;return `scrypt$${salt}$${derived.toString("hex")}`;}
 export async function verifyPassword(password:string,stored:string){const [,salt,hash]=stored.split("$");if(!salt||!hash)return false;const derived=await scrypt(password,salt,64) as Buffer;const expected=Buffer.from(hash,"hex");return expected.length===derived.length&&timingSafeEqual(expected,derived);}

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { join, normalize, extname } from "path";
+import { join, normalize, resolve, extname, sep } from "path";
 import { existsSync, readFileSync, statSync } from "fs";
+import { currentSession } from "@/lib/auth";
 
 // MIME type dictionary for reliable static asset delivery
 const MIME_TYPES: Record<string, string> = {
@@ -35,20 +36,44 @@ export async function GET(
     // Sanitize path to prevent directory traversal
     const safeSubPath = normalize(pathSegments.join("/")).replace(/^(\.\.[\/\\])+/, "");
 
+    // Check sensitive document protection (resumes, B2B tax/legal certificates)
+    const isSensitive = safeSubPath.startsWith("resumes/") || 
+                        safeSubPath.startsWith("b2b-documents/") || 
+                        safeSubPath === "resumes" || 
+                        safeSubPath === "b2b-documents";
+
+    if (isSensitive) {
+      const session = await currentSession();
+      if (!session || (session.role !== "admin" && session.role !== "staff")) {
+        return new NextResponse(
+          JSON.stringify({ error: "Access to private document requires admin authentication" }),
+          { status: 403, headers: { "Content-Type": "application/json" } }
+        );
+      }
+    }
+
     // Search locations strictly scoped to uploads directories
-    const uploadsDir = join(/*turbopackIgnore: true*/ process.cwd(), "public", "uploads");
-    const dataUploadsDir = join(/*turbopackIgnore: true*/ process.cwd(), "data", "uploads");
+    const uploadsDir = resolve(process.cwd(), "public", "uploads");
+    const dataUploadsDir = resolve(process.cwd(), "data", "uploads");
+    const allowedRoots = [uploadsDir, dataUploadsDir];
+
     const candidatePaths = [
-      join(/*turbopackIgnore: true*/ uploadsDir, safeSubPath),
-      join(/*turbopackIgnore: true*/ dataUploadsDir, safeSubPath),
+      join(uploadsDir, safeSubPath),
+      join(dataUploadsDir, safeSubPath),
     ];
 
     let foundPath = "";
     for (const p of candidatePaths) {
-      if (existsSync(p)) {
-        const st = statSync(p);
+      const resolved = resolve(p);
+      // Ensure resolved path is strictly within an allowed root
+      const isAllowed = allowedRoots.some(
+        (root) => resolved === root || resolved.startsWith(root + sep)
+      );
+
+      if (isAllowed && existsSync(resolved)) {
+        const st = statSync(resolved);
         if (st.isFile()) {
-          foundPath = p;
+          foundPath = resolved;
           break;
         }
       }
@@ -63,15 +88,22 @@ export async function GET(
     const fileBuffer = readFileSync(foundPath);
     const stat = statSync(foundPath);
 
+    const headers: Record<string, string> = {
+      "Content-Type": contentType,
+      "Content-Length": String(stat.size),
+      "X-Content-Type-Options": "nosniff",
+    };
+
+    if (isSensitive) {
+      headers["Cache-Control"] = "private, no-cache, no-store, must-revalidate";
+    } else {
+      headers["Cache-Control"] = "public, max-age=31536000, immutable";
+      headers["Access-Control-Allow-Origin"] = "*";
+    }
+
     return new NextResponse(fileBuffer, {
       status: 200,
-      headers: {
-        "Content-Type": contentType,
-        "Content-Length": String(stat.size),
-        "Cache-Control": "public, max-age=31536000, immutable",
-        "X-Content-Type-Options": "nosniff",
-        "Access-Control-Allow-Origin": "*",
-      },
+      headers,
     });
   } catch (error) {
     console.error("Error serving upload static asset:", error);
