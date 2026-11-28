@@ -7,11 +7,6 @@ const eslintConfig = defineConfig([
   ...nextTs,
   {
     rules: {
-      "react-hooks/set-state-in-effect": "warn",
-      "react-hooks/purity": "warn",
-      "react-hooks/refs": "warn",
-      "react-hooks/preserve-manual-memoization": "warn",
-      "react/no-unescaped-entities": "warn",
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-unused-vars": "warn",
       "@next/next/no-html-link-for-pages": "warn",
@@ -24,6 +19,9 @@ const eslintConfig = defineConfig([
     ".next/**",
     "out/**",
     "build/**",
+    ".open-next/**",
+    ".netlify/**",
+    ".wrangler/**",
     "next-env.d.ts",
     "node_modules/**",
     "**/node_modules/**",
@@ -41,6 +39,8 @@ const eslintConfig = defineConfig([
     "test-results/**",
     "playwright-report/**",
     "e2e/**",
+    "*.log",
+    "*.tmp",
   ]),
 ]);
 
