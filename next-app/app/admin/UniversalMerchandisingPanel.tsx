@@ -58,7 +58,6 @@ export default function UniversalMerchandisingPanel() {
   const [promotions, setPromotions] = useState<PromoComponent[]>([]);
   const [campaigns, setCampaigns] = useState<AffiliateCampaign[]>([]);
   const [settings, setSettings] = useState<PromotionSettings | null>(null);
-  const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"matrix" | "editor" | "affiliate" | "preview" | "audit">("matrix");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [slotFilter, setSlotFilter] = useState<string>("all");
@@ -71,7 +70,6 @@ export default function UniversalMerchandisingPanel() {
   const [previewDevice, setPreviewDevice] = useState<"desktop" | "tablet" | "mobile">("desktop");
 
   const loadData = useCallback(async () => {
-    setLoading(true);
     try {
       const [pRes, sRes, cRes] = await Promise.all([
         fetch("/api/admin/promotions"),
@@ -87,13 +85,11 @@ export default function UniversalMerchandisingPanel() {
       setCampaigns(cData.campaigns || []);
     } catch {
       setNotice({ msg: "Failed to load merchandising components.", error: true });
-    } finally {
-      setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, [loadData]);
 
   // Kill Switch Toggle Handler
