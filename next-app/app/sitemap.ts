@@ -7,13 +7,28 @@ const origin = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticBase = ["", "/shop", "/about", "/manufacturing", "/research-development", "/quality-assurance", "/contact", "/faq", "/b2b", "/doctors", "/blog", "/careers", "/privacy", "/terms", "/track-order"];
 
-  const [products, posts, categories, cmsPages, activeRedirects] = await Promise.all([
-    store.products.list(),
-    store.posts.list(),
-    categoryStore.list(),
-    pageSettingsStore.active(),
-    redirectStore.list({ active: true }),
-  ]);
+  let products: Awaited<ReturnType<typeof store.products.list>> = [];
+  let posts: Awaited<ReturnType<typeof store.posts.list>> = [];
+  let categories: Awaited<ReturnType<typeof categoryStore.list>> = [];
+  let cmsPages: Awaited<ReturnType<typeof pageSettingsStore.active>> = [];
+  let activeRedirects: Awaited<ReturnType<typeof redirectStore.list>> = [];
+
+  try {
+    const results = await Promise.allSettled([
+      store.products.list(),
+      store.posts.list(),
+      categoryStore.list(),
+      pageSettingsStore.active(),
+      redirectStore.list({ active: true }),
+    ]);
+    if (results[0].status === "fulfilled") products = results[0].value;
+    if (results[1].status === "fulfilled") posts = results[1].value;
+    if (results[2].status === "fulfilled") categories = results[2].value;
+    if (results[3].status === "fulfilled") cmsPages = results[3].value;
+    if (results[4].status === "fulfilled") activeRedirects = results[4].value;
+  } catch (err) {
+    console.warn("Non-fatal sitemap generation error:", err);
+  }
 
   const redirectedSources = new Set(activeRedirects.map((r) => normalizePath(r.source)));
 
