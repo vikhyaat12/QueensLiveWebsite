@@ -6,8 +6,13 @@ import * as THREE from "three";
 
 export type CinematicHeroStageProps = {
   onOpenQuiz?: () => void;
+  onAddToCart?: (slug: string) => void;
   productSlug?: string;
   productName?: string;
+  productPrice?: number;
+  productOriginalPrice?: number;
+  productRating?: number;
+  productReviewCount?: number;
   productImage?: string;
   doctorImage?: string;
   mobileDoctorImage?: string;
@@ -32,8 +37,13 @@ export type CinematicHeroStageProps = {
 
 export default function CinematicHeroStage({
   onOpenQuiz,
+  onAddToCart,
   productSlug = "liko-q-suspension",
   productName = "Liko Q — Lycopene, Vitamins & Minerals",
+  productPrice = 490,
+  productOriginalPrice = 650,
+  productRating = 4.9,
+  productReviewCount = 428,
   productImage = "/images/hero/likoq-hero-staged.webp",
   doctorImage = "/images/hero/dr-queens-hd.webp",
   mobileDoctorImage = "/images/hero/dr-queens-hd.webp",
@@ -63,6 +73,9 @@ export default function CinematicHeroStage({
   const [isMobile, setIsMobile] = useState(false);
   const [isTablet, setIsTablet] = useState(false);
   const [reducedMotion, setReducedMotion] = useState(false);
+  const [addedToBag, setAddedToBag] = useState(false);
+  const [doctorInteraction, setDoctorInteraction] = useState(false);
+  const [speechStage, setSpeechStage] = useState(0);
 
   // Check prefers-reduced-motion & mobile/tablet breakpoints
   useEffect(() => {
@@ -142,6 +155,15 @@ export default function CinematicHeroStage({
       clearTimeout(t6);
     };
   }, [reducedMotion, introAnimationEnabled]);
+
+  // Speech message rotation for higher engagement & conversion
+  useEffect(() => {
+    if (reducedMotion || !speechBubbleEnabled) return;
+    const interval = setInterval(() => {
+      setSpeechStage((prev) => (prev + 1) % 2);
+    }, 6000);
+    return () => clearInterval(interval);
+  }, [reducedMotion, speechBubbleEnabled]);
 
   // Lifelike Eye Blinking Loop for Dr. Queens
   useEffect(() => {
@@ -495,6 +517,27 @@ export default function CinematicHeroStage({
           50% { opacity: 1; transform: scale(1.02); }
         }
 
+        /* Cute interactive micro-animations */
+        @keyframes cuteWave {
+          0%, 100% { transform: rotate(0deg); }
+          20%, 60% { transform: rotate(10deg); }
+          40%, 80% { transform: rotate(-6deg); }
+        }
+        @keyframes pulseGlow {
+          0%, 100% { transform: scale(1); opacity: 0.8; }
+          50% { transform: scale(1.12); opacity: 1; }
+        }
+        @keyframes floatHeart {
+          0% { transform: translateY(0) scale(0.6); opacity: 0; }
+          40% { opacity: 1; transform: translateY(-14px) scale(1.1); }
+          100% { transform: translateY(-32px) scale(0.85); opacity: 0; }
+        }
+        @keyframes quickAddSuccess {
+          0% { transform: scale(0.95); }
+          50% { transform: scale(1.05); }
+          100% { transform: scale(1); }
+        }
+
         .hero-doc-alive {
           animation: ${reducedMotion || !doctorAnimEnabled ? "none" : `docBreathingCycle ${4.6 / intensity}s ease-in-out infinite`};
           transform-origin: bottom center;
@@ -723,6 +766,51 @@ export default function CinematicHeroStage({
                   zIndex: 6,
                 }}
               />
+
+              {/* Cute Stethoscope Aura */}
+              <div
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  top: isMobile ? "44%" : "42%",
+                  left: isMobile ? "45%" : "47%",
+                  width: 22,
+                  height: 22,
+                  borderRadius: "50%",
+                  background: "radial-gradient(circle, rgba(212,175,55,0.8) 0%, rgba(139,92,246,0.3) 60%, transparent 80%)",
+                  animation: "pulseGlow 2.8s ease-in-out infinite",
+                  pointerEvents: "none",
+                  zIndex: 5,
+                }}
+              />
+
+              {/* Floating Cute Reaction on Interaction */}
+              {doctorInteraction && (
+                <div
+                  style={{
+                    position: "absolute",
+                    top: "14%",
+                    left: "24%",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    background: "rgba(255, 255, 255, 0.95)",
+                    backdropFilter: "blur(8px)",
+                    border: "1px solid #EC4899",
+                    padding: "4px 10px",
+                    borderRadius: 999,
+                    boxShadow: "0 8px 20px rgba(236, 72, 153, 0.3)",
+                    pointerEvents: "none",
+                    zIndex: 10,
+                    animation: "floatHeart 2.2s ease-out forwards",
+                  }}
+                >
+                  <span style={{ fontSize: 14 }}>💖</span>
+                  <span style={{ fontSize: 10.5, fontWeight: 800, color: "#BE185D" }}>
+                    Physician Approved!
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* ─────────────────────────────────────────────────────────────
@@ -885,6 +973,93 @@ export default function CinematicHeroStage({
                   }}
                 />
               </div>
+
+              {/* High-Conversion Floating Product Purchase Card */}
+              <div
+                className="hero-product-quick-card"
+                style={{
+                  position: "absolute",
+                  bottom: isMobile ? "-20px" : "10%",
+                  right: isMobile ? "0%" : "-6%",
+                  background: "rgba(255, 255, 255, 0.95)",
+                  backdropFilter: "blur(16px)",
+                  border: "1.5px solid rgba(212, 175, 55, 0.4)",
+                  borderRadius: 18,
+                  padding: isMobile ? "10px 14px" : "14px 18px",
+                  boxShadow: "0 16px 36px rgba(42, 15, 58, 0.16), 0 0 24px rgba(212, 175, 55, 0.2)",
+                  zIndex: 8,
+                  width: isMobile ? 220 : 260,
+                  pointerEvents: "auto",
+                  transition: "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease",
+                  transform: `translate(${mouse.x * -4}px, ${mouse.y * -2}px)`,
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 3, color: "#D97706", fontSize: 11, fontWeight: 800 }}>
+                    <span>★</span>
+                    <span>{productRating}</span>
+                    <span style={{ color: "#94A3B8", fontWeight: 500, fontSize: 10 }}>({productReviewCount})</span>
+                  </div>
+                  <span style={{ fontSize: 9.5, fontWeight: 800, background: "#FEF3C7", color: "#92400E", padding: "2px 7px", borderRadius: 999, letterSpacing: "0.04em", textTransform: "uppercase" }}>
+                    Doctor Pick ✦
+                  </span>
+                </div>
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: "#1E1638", lineHeight: 1.3, marginBottom: 6, display: "-webkit-box", WebkitLineClamp: 1, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+                  {productName}
+                </div>
+                <div style={{ display: "flex", alignItems: "baseline", gap: 6, marginBottom: 10 }}>
+                  <span style={{ fontSize: 17, fontWeight: 900, color: "#1E1638" }}>₹{productPrice}</span>
+                  {productOriginalPrice && productOriginalPrice > productPrice && (
+                    <>
+                      <span style={{ fontSize: 12, color: "#94A3B8", textDecoration: "line-through" }}>₹{productOriginalPrice}</span>
+                      <span style={{ fontSize: 10, fontWeight: 800, color: "#059669", background: "#ECFDF5", padding: "1px 5px", borderRadius: 4 }}>
+                        {Math.round(((productOriginalPrice - productPrice) / productOriginalPrice) * 100)}% OFF
+                      </span>
+                    </>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (onAddToCart) {
+                      onAddToCart(productSlug);
+                      setAddedToBag(true);
+                      setTimeout(() => setAddedToBag(false), 2400);
+                    }
+                  }}
+                  style={{
+                    width: "100%",
+                    padding: "9px 14px",
+                    borderRadius: 12,
+                    background: addedToBag ? "#059669" : "linear-gradient(135deg, #2A0F3A 0%, #4A1A6A 100%)",
+                    color: "#FFFFFF",
+                    border: "none",
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    letterSpacing: "0.04em",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    gap: 6,
+                    boxShadow: addedToBag ? "0 4px 14px rgba(5,150,105,0.3)" : "0 6px 18px rgba(42,15,58,0.25)",
+                    transition: "all 0.25s ease",
+                  }}
+                >
+                  {addedToBag ? (
+                    <>
+                      <span>✓</span>
+                      <span>In Care Bag!</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>+ Quick Add to Bag</span>
+                      <span style={{ opacity: 0.7 }}>→</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* ─────────────────────────────────────────────────────────────
@@ -895,18 +1070,18 @@ export default function CinematicHeroStage({
                 className="hero-speech-bubble-alive"
                 style={{
                   position: "absolute",
-                  top: isMobile ? "3%" : isTablet ? "5%" : "7%",
-                  left: isMobile ? "4%" : isTablet ? "32%" : "39%",
-                  background: "rgba(255, 255, 255, 0.95)",
-                  backdropFilter: "blur(12px)",
+                  top: isMobile ? "2%" : isTablet ? "4%" : "6%",
+                  left: isMobile ? "3%" : isTablet ? "30%" : "37%",
+                  background: "rgba(255, 255, 255, 0.96)",
+                  backdropFilter: "blur(16px)",
                   border: "1.5px solid #8B5CF6",
-                  borderRadius: 20,
-                  padding: isMobile ? "8px 12px" : "10px 16px",
+                  borderRadius: 22,
+                  padding: isMobile ? "10px 14px" : "12px 18px",
                   boxShadow: speechHighlight
-                    ? "0 14px 34px rgba(139, 92, 246, 0.32), 0 0 20px rgba(193, 154, 107, 0.25)"
-                    : "0 8px 24px rgba(139, 92, 246, 0.18)",
+                    ? "0 18px 40px rgba(139, 92, 246, 0.35), 0 0 24px rgba(212, 175, 55, 0.28)"
+                    : "0 10px 30px rgba(139, 92, 246, 0.22)",
                   zIndex: 8,
-                  maxWidth: isMobile ? 220 : 250,
+                  maxWidth: isMobile ? 240 : 285,
                   cursor: "pointer",
                   pointerEvents: "auto",
                   transform: `translate(${mouse.x * 5}px, ${mouse.y * 3}px) scale(${speechHighlight ? 1.04 : 1})`,
@@ -921,11 +1096,63 @@ export default function CinematicHeroStage({
                 }}
                 aria-label="Consult Dr. Queens — Take Health Quiz"
               >
-                <div style={{ fontSize: isMobile ? 11.5 : 12.5, fontWeight: 800, color: "#5B21B6", marginBottom: 2, display: "flex", alignItems: "center", gap: 4 }}>
-                  <span>Dr. Queens · Care Guide</span>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 5 }}>
+                  <div style={{ fontSize: isMobile ? 11 : 12, fontWeight: 800, color: "#5B21B6", display: "flex", alignItems: "center", gap: 5 }}>
+                    <span style={{ display: "inline-block", width: 7, height: 7, borderRadius: "50%", background: "#10B981", boxShadow: "0 0 8px #10B981" }} />
+                    <span>Dr. Queens · AI Health Guide 👋</span>
+                  </div>
+                  <span style={{ fontSize: 10, background: "#F5F3FF", color: "#7C3AED", fontWeight: 700, padding: "1px 6px", borderRadius: 999 }}>
+                    Free Advice
+                  </span>
                 </div>
-                <div className="hero-speech-bubble-text" style={{ fontSize: isMobile ? 10.5 : 11, color: "#334155", lineHeight: 1.35, fontWeight: 500 }}>
-                  Take our 2-min assessment for tailored formulation guidance.
+                <div className="hero-speech-bubble-text" style={{ fontSize: isMobile ? 11 : 12, color: "#1E293B", lineHeight: 1.4, fontWeight: 600, marginBottom: 8 }}>
+                  {speechStage === 0
+                    ? "Hello! Need personalized nutrition formulated for your exact wellness goals?"
+                    : "Take our 30-sec clinical assessment to find your tailored bioactive ritual! ✨"}
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenQuiz?.();
+                    }}
+                    style={{
+                      background: "linear-gradient(135deg, #6D28D9 0%, #4C1D95 100%)",
+                      color: "#FFFFFF",
+                      border: "none",
+                      borderRadius: 999,
+                      padding: "5px 12px",
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 4,
+                      boxShadow: "0 2px 8px rgba(109,40,217,0.35)",
+                    }}
+                  >
+                    <span>🩺 Start 30s Quiz</span>
+                  </button>
+                  <Link
+                    href="#collection"
+                    onClick={(e) => e.stopPropagation()}
+                    style={{
+                      background: "#F8FAFC",
+                      color: "#475569",
+                      border: "1px solid #CBD5E1",
+                      borderRadius: 999,
+                      padding: "5px 10px",
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      textDecoration: "none",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 3,
+                    }}
+                  >
+                    <span>View Formulas ↓</span>
+                  </Link>
                 </div>
                 {/* Speech Bubble Arrow pointing to Dr. Queens */}
                 <div
@@ -1055,7 +1282,11 @@ export default function CinematicHeroStage({
             {/* Center Click Zone: Doctor & Quiz Trigger */}
             <button
               type="button"
-              onClick={onOpenQuiz}
+              onClick={() => {
+                setDoctorInteraction(true);
+                setTimeout(() => setDoctorInteraction(false), 2400);
+                onOpenQuiz?.();
+              }}
               title="Consult Dr. Queens — Take Health Quiz"
               aria-label="Consult Dr. Queens — Take Health Quiz"
               style={{

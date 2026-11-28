@@ -11,6 +11,8 @@ export type Product = {
   image: string;
   tag: string;
   stock: number;
+  originalPrice?: number;
+  mrp?: number;
   rating?: number;
   reviewCount?: number;
   benefits?: string[];
