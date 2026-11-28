@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import * as THREE from "three";
-import Hero3DProductVisual from "./Hero3DProductVisual";
 
 export type CinematicHeroStageProps = {
   onOpenQuiz?: () => void;
@@ -48,7 +47,7 @@ export default function CinematicHeroStage({
   productRotation = 0,
   productPositionX = 0,
   productPositionY = 0,
-  product3DEnabled = true,
+  product3DEnabled = false,
   particleCanvasEnabled = true,
   introAnimationEnabled = true,
   idleAnimationEnabled = true,
@@ -231,36 +230,44 @@ export default function CinematicHeroStage({
       return;
     }
 
-    // Micro sparkling particles (Gold & Violet & Amber)
-    const particleCount = 36;
+    // Richer sparkling field: Gold & Violet & Amber, with per-particle drift + mouse parallax.
+    const particleCount = 50;
     const geometry = new THREE.BufferGeometry();
     const positions = new Float32Array(particleCount * 3);
     const colors = new Float32Array(particleCount * 3);
+    const drifts = new Float32Array(particleCount * 3); // per-particle sine phase (x,y,z)
+    const phases = new Float32Array(particleCount);     // spread start offsets
 
     const goldColor = new THREE.Color("#D4AF37");
     const purpleColor = new THREE.Color("#8B5CF6");
     const amberColor = new THREE.Color("#F59E0B");
 
     for (let i = 0; i < particleCount; i++) {
-      positions[i * 3] = (Math.random() - 0.5) * 7;
-      positions[i * 3 + 1] = (Math.random() - 0.5) * 5;
-      positions[i * 3 + 2] = (Math.random() - 0.5) * 4;
+      positions[i * 3] = (Math.random() - 0.5) * 8;
+      positions[i * 3 + 1] = (Math.random() - 0.5) * 6;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 5;
 
       const col = i % 3 === 0 ? goldColor : i % 3 === 1 ? purpleColor : amberColor;
       colors[i * 3] = col.r;
       colors[i * 3 + 1] = col.g;
       colors[i * 3 + 2] = col.b;
+
+      drifts[i * 3] = Math.random() * Math.PI * 2;
+      drifts[i * 3 + 1] = Math.random() * Math.PI * 2;
+      drifts[i * 3 + 2] = Math.random() * Math.PI * 2;
+      phases[i] = Math.random() * Math.PI * 2;
     }
 
     geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 
     const material = new THREE.PointsMaterial({
-      size: 0.1,
+      size: 0.12,
       vertexColors: true,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.8,
       blending: THREE.AdditiveBlending,
+      depthWrite: false,
     });
 
     const points = new THREE.Points(geometry, material);
@@ -269,12 +276,27 @@ export default function CinematicHeroStage({
     let frameId = 0;
     const startTime = performance.now();
     let isVisible = true;
+    const mouseRef = useRef({ x: 0, y: 0 });
 
     const animate = () => {
       if (!isVisible) return;
       const elapsed = (performance.now() - startTime) * 0.001;
-      points.rotation.y = elapsed * 0.04;
-      points.rotation.x = Math.sin(elapsed * 0.03) * 0.06;
+
+      // Gentle field rotation + mouse-driven parallax on the field's tilt.
+      points.rotation.y = elapsed * 0.03 + mouseRef.current.x * 0.35;
+      points.rotation.x = Math.sin(elapsed * 0.03) * 0.06 + mouseRef.current.y * 0.2;
+      // Whole-field bob so the light field drifts subtly through the scene.
+      points.position.y = Math.sin(elapsed * 0.5) * 0.15;
+
+      // Per-particle vertical drift (updated in JS — no custom shader required).
+      const posAttr = geometry.attributes.position as THREE.BufferAttribute;
+      const arr = posAttr.array as Float32Array;
+      for (let i = 0; i < particleCount; i++) {
+        const phase = phases[i] + elapsed;
+        arr[i * 3 + 1] = positions[i * 3 + 1] + Math.sin(elapsed * 0.6 + drifts[i * 3 + 1]) * 0.35
+          + Math.sin(phase * 0.5) * 0.12;
+      }
+      posAttr.needsUpdate = true;
 
       renderer?.render(scene, camera);
       frameId = requestAnimationFrame(animate);
@@ -461,6 +483,10 @@ export default function CinematicHeroStage({
         @keyframes orbitB {
           0% { transform: rotate(180deg) translateX(115px) rotate(-180deg); }
           100% { transform: rotate(540deg) translateX(115px) rotate(-540deg); }
+        }
+        @keyframes orbitC {
+          0% { transform: rotate(240deg) translateX(135px) rotate(-240deg); }
+          100% { transform: rotate(600deg) translateX(135px) rotate(-600deg); }
         }
 
         /* Subtle cursive script shimmer */
@@ -755,6 +781,22 @@ export default function CinematicHeroStage({
                   zIndex: 3,
                 }}
               />
+              <div
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  top: "20%",
+                  left: "58%",
+                  width: 9,
+                  height: 9,
+                  borderRadius: "50%",
+                  background: "radial-gradient(circle, #FDE68A 0%, #CA8A04 80%)",
+                  boxShadow: "0 0 12px rgba(234, 179, 38, 0.75)",
+                  animation: reducedMotion ? "none" : "orbitC 11s linear infinite",
+                  pointerEvents: "none",
+                  zIndex: 8,
+                }}
+              />
 
               {/* Original LikoQ / Queens Care Product Bottle */}
               <div style={{ position: "relative", width: "100%", height: "100%", overflow: "visible" }}>
@@ -790,33 +832,7 @@ export default function CinematicHeroStage({
                     zIndex: 0,
                   }}
                 />
-                {product3DEnabled && !isMobile && !reducedMotion ? (
-                  <div
-                    style={{
-                      position: "relative",
-                      width: "100%",
-                      height: "100%",
-                      pointerEvents: "auto",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      zIndex: 2,
-                    }}
-                  >
-                    <Hero3DProductVisual
-                      productName={productName}
-                      scale={productScale * 0.9}
-                      autoRotate={true}
-                      rotationSpeed={0.7}
-                      mouseInteraction={true}
-                      lightingIntensity={1.5}
-                      accentColor="#D4AF37"
-                      bgEffect="transparent"
-                      height="100%"
-                      showInfoPlate={false}
-                    />
-                  </div>
-                ) : productImage.endsWith(".webp") ? (
+                {productImage.endsWith(".webp") ? (
                   <picture>
                     <source srcSet={productImage} type="image/webp" />
                     <img

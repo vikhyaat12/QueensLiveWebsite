@@ -21,7 +21,7 @@ type SectionRendererProps = {
 export default function SectionRenderer({ sec, idx, shared }: SectionRendererProps) {
   const {
     loading, products, search, setSearch, wish, toggleWish, add, setQuizOpen,
-    testimonials, testimonialIndex, setTestimonialIndex, subscribe, shown, getHpContent, blogPosts,
+    testimonials, testimonialIndex, setTestimonialIndex, subscribe, shown, getHpContent, blogPosts, faqs,
   } = shared;
 
   const [videoOpen, setVideoOpen] = useState(false);
@@ -76,6 +76,8 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
         const heroBg = c.backgroundColor || c.heroBackground;
         const heroImage = c.heroImage || c.imageUrl;
         const heroVis = getHpContent("heroVisual");
+        const configuredHeroProduct = products.find((product) => product.slug === String(c.productSlug || ""));
+        const heroProduct = configuredHeroProduct || products.find((product) => product.featured || product.homepageVisible) || products[0];
         return (
           <>
             <section
@@ -124,8 +126,11 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                   margin: "0 0 16px",
                 }}
               >
-                <span>Better Health.</span>{" "}
-                <span style={{ display: "inline-block", fontStyle: "italic", color: "#8A6A45" }}>Brighter Tomorrows.</span>
+                <span
+                  dangerouslySetInnerHTML={{
+                    __html: sanitizeHtml(String(c.heading || "Better Health. <em>Brighter Tomorrows.</em>")),
+                  }}
+                />
               </h1>
               <p
                 className="qc-body-lead"
@@ -158,12 +163,12 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                   <span>{String(c.ctaText || "Explore Formulations")}</span>
                   <span>→</span>
                 </a>
+                {(c.heroVideoUrl || c.videoUrl) ? (
                 <button
                   type="button"
                   onClick={() => {
-                    const u = String(c.heroVideoUrl || c.videoUrl || "https://www.youtube.com/watch?v=dQw4w9WgXcQ");
-                    setVideoUrl(u);
-                    setVideoTitle(String(c.heroVideoTitle || c.videoTitle || "Queens Care Laboratories — Clinical Science"));
+                    setVideoUrl(String(c.heroVideoUrl || c.videoUrl));
+                    setVideoTitle(String(c.heroVideoTitle || c.videoTitle || "Queens Care Laboratories — Our Story"));
                     setVideoOpen(true);
                   }}
                   className="qc-btn qc-btn-secondary"
@@ -184,8 +189,13 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                   >
                     ▶
                   </span>
-                  <span>{String(c.secondaryText || "Watch Formulation Science")}</span>
+                  <span>{String(c.secondaryText || "Discover our story")}</span>
                 </button>
+                ) : (
+                  <Link href={String(c.secondaryLink || "/about")} className="qc-btn qc-btn-secondary" style={{ textDecoration: "none" }}>
+                    <span>↗</span><span>{String(c.secondaryText || "Discover our story")}</span>
+                  </Link>
+                )}
               </div>
 
               {/* 4 Official Clinical Trust Signals */}
@@ -202,29 +212,29 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
               >
                 {[
                   {
-                    title: "Batch-Tested",
-                    sub: "Before Release",
+                    title: "Clear labels",
+                    sub: "Product information",
                     icon: (
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#2563EB" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
                     ),
                   },
                   {
-                    title: "Ingredient Labels",
-                    sub: "Fully Transparent",
+                    title: "Live pricing",
+                    sub: "From the catalogue",
                     icon: (
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m9 12 2 2 4-4"/></svg>
                     ),
                   },
                   {
-                    title: "Heavy Metal",
-                    sub: "Tested · Clean",
+                    title: "Care support",
+                    sub: "Help when needed",
                     icon: (
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#D97706" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg>
                     ),
                   },
                   {
-                    title: "Customer",
-                    sub: "Care Support",
+                    title: "Responsible care",
+                    sub: "No diagnosis by design",
                     icon: (
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#7C3AED" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"/><path d="M8 15v1a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6v-4"/><circle cx="20" cy="10" r="2"/></svg>
                     ),
@@ -288,9 +298,9 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
             >
               <CinematicHeroStage
                 onOpenQuiz={() => setQuizOpen(true)}
-                productSlug={String(c.productSlug || "liko-q-suspension")}
-                productName={String(c.productName || "Liko Q — Lycopene, Vitamins & Minerals")}
-                productImage={String(c.heroProductImage || c.productImage || "/images/hero/likoq-hero-staged.webp")}
+                productSlug={String(c.productSlug || heroProduct?.slug || "liko-q-suspension")}
+                productName={String(c.productName || heroProduct?.name || "Queens Care formulation")}
+                productImage={String(c.heroProductImage || c.productImage || heroProduct?.image || "/images/hero/likoq-hero-staged.webp")}
                 doctorImage={String(c.doctorImage || "/images/hero/dr-queens-hd.webp")}
                 mobileDoctorImage={String(c.mobileDoctorImage || "/images/hero/dr-queens-hd.webp")}
                 doctorSize={typeof c.doctorSize === "number" ? c.doctorSize : 1.0}
@@ -303,7 +313,7 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                 productRotation={typeof c.productRotation === "number" ? c.productRotation : 0}
                 productPositionX={typeof c.productPositionX === "number" ? c.productPositionX : 0}
                 productPositionY={typeof c.productPositionY === "number" ? c.productPositionY : 0}
-                product3DEnabled={c.product3DEnabled !== false}
+                product3DEnabled={false}
                 particleCanvasEnabled={c.particleCanvasEnabled !== false}
                 introAnimationEnabled={c.introAnimationEnabled !== false}
                 idleAnimationEnabled={c.idleAnimationEnabled !== false}
@@ -341,7 +351,7 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
             }}
           >
             <div style={{ maxWidth: 1400, width: "94%", margin: "0 auto", textAlign: "center" }}>
-              <span
+               <span
                 style={{
                   fontSize: 11,
                   fontWeight: 800,
@@ -352,7 +362,7 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                   marginBottom: 20,
                 }}
               >
-                QUALITY CARE, WIDER REACH, A HEALTHIER INDIA
+                 QUALITY CARE, CLEAR INFORMATION, A CALMER SHOPPING EXPERIENCE
               </span>
 
               <div
@@ -381,10 +391,10 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                   </picture>
                   <div>
                     <h3 style={{ fontSize: 22, fontWeight: 850, color: "#1E1638", margin: 0, lineHeight: 1.25 }}>
-                      Available Across India
+                      Explore the live catalogue
                     </h3>
                     <p style={{ fontSize: 13.5, color: "#64748B", margin: "6px 0 0", maxWidth: 440, lineHeight: 1.55 }}>
-                      Our formulations reach customers nationwide — direct from Queens Care and through verified pharmacy platforms.
+                      Browse published products, current pricing, availability and product information from the live storefront.
                     </p>
                   </div>
                 </div>
@@ -452,13 +462,15 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                   width: "100%",
                 }}
               >
-                {[
-                  { icon: "🛡️", title: "100% Original Products", sub: "Direct & Verified Supply" },
-                  { icon: "🚚", title: "Fast & Secure Delivery", sub: "Across India" },
-                  { icon: "🔄", title: "Easy Returns", sub: "Hassle-free Support" },
-                ].map((g) => (
+                {(Array.isArray(c.badges) && c.badges.length > 0 ? c.badges : [
+                  { icon: "◌", title: "Product details", sub: "Ingredients and intended use" },
+                  { icon: "₹", title: "Transparent pricing", sub: "Shown before checkout" },
+                  { icon: "?", title: "Customer support", sub: "Questions welcome" },
+                ]).map((g: Record<string, unknown> | string, gi: number) => {
+                  const item = typeof g === "string" ? { icon: "◌", title: g, sub: "Managed in the live CMS" } : g;
+                  return (
                   <div
-                    key={g.title}
+                    key={`${String(item.title)}-${gi}`}
                     style={{
                       background: "#FFFFFF",
                       borderRadius: 16,
@@ -485,14 +497,15 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                         flexShrink: 0,
                       }}
                     >
-                      {g.icon}
+                      {String(item.icon || "◌")}
                     </span>
                     <div>
-                      <b style={{ fontSize: 13.5, color: "#1E1638", display: "block" }}>{g.title}</b>
-                      <span style={{ fontSize: 11.5, color: "#64748B", display: "block", marginTop: 2 }}>{g.sub}</span>
+                      <b style={{ fontSize: 13.5, color: "#1E1638", display: "block" }}>{String(item.title || "")}</b>
+                      <span style={{ fontSize: 11.5, color: "#64748B", display: "block", marginTop: 2 }}>{String(item.sub || "")}</span>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           </section>
@@ -522,15 +535,21 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
           return shown;
         })();
 
+        const categoryStyles = [
+          { icon: "◌", color: "#7C3AED", bg: "#EDE9FE" },
+          { icon: "✦", color: "#0284C7", bg: "#E0F2FE" },
+          { icon: "♡", color: "#DB2777", bg: "#FCE7F3" },
+          { icon: "✧", color: "#16A34A", bg: "#DCFCE7" },
+          { icon: "＋", color: "#0D9488", bg: "#CCFBF1" },
+          { icon: "◇", color: "#D97706", bg: "#FEF3C7" },
+        ];
         const REFERENCE_CATEGORIES = [
-          { name: "All Products", desc: "Explore everything", icon: "⊞", color: "#7C3AED", bg: "#EDE9FE", query: "" },
-          { name: "Immunity", desc: "Stronger You", icon: "🛡️", color: "#0284C7", bg: "#E0F2FE", query: "Immunity" },
-          { name: "Women's Health", desc: "Care at Every Stage", icon: "💗", color: "#DB2777", bg: "#FCE7F3", query: "Women's Health" },
-          { name: "Digestive Health", desc: "Happier Gut", icon: "🌿", color: "#16A34A", bg: "#DCFCE7", query: "Digestive" },
-          { name: "Respiratory Care", desc: "Breathe Better", icon: "🫁", color: "#0D9488", bg: "#CCFBF1", query: "Respiratory" },
-          { name: "Skin & Hair", desc: "Natural Confidence", icon: "✨", color: "#D97706", bg: "#FEF3C7", query: "Skin" },
-          { name: "Bone & Joint", desc: "Move with Confidence", icon: "🦴", color: "#4F46E5", bg: "#EEF2FF", query: "Bone" },
-          { name: "Children's Health", desc: "Growing Stronger", icon: "👶", color: "#EA580C", bg: "#FFEDD5", query: "Children" },
+          { name: "All Products", desc: "Explore everything", query: "", image: products[0]?.image, ...categoryStyles[0] },
+          ...Array.from(new Set(products.map((p) => p.category).filter(Boolean))).map((name, categoryIndex) => {
+            const style = categoryStyles[(categoryIndex + 1) % categoryStyles.length];
+            const categoryProduct = products.find((p) => p.category === name);
+            return { name, desc: `${products.filter((p) => p.category === name).length} formulation${products.filter((p) => p.category === name).length === 1 ? "" : "s"}`, query: name, image: categoryProduct?.image, ...style };
+          }),
         ];
 
         return (
@@ -621,8 +640,8 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                       >
                         <span
                           style={{
-                            width: 38,
-                            height: 38,
+                            width: 44,
+                            height: 44,
                             borderRadius: "50%",
                             background: isSelected ? "#7C3AED" : catItem.bg,
                             color: isSelected ? "#FFFFFF" : catItem.color,
@@ -631,9 +650,10 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                             justifyContent: "center",
                             fontSize: 18,
                             boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                            overflow: "hidden",
                           }}
                         >
-                          {catItem.icon}
+                          {catItem.image ? <img src={String(catItem.image)} alt="" style={{ width: "100%", height: "100%", objectFit: "contain", padding: 4 }} /> : catItem.icon}
                         </span>
                         <div style={{ textAlign: "center" }}>
                           <b style={{ display: "block", fontSize: 12.5, color: isSelected ? "#5B21B6" : "#0F172A", fontWeight: 700, lineHeight: 1.25 }}>
@@ -906,16 +926,18 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                                       )}
                                     </div>
 
-                                    {/* Real Stock & Dispatch Assurance */}
+                                    {/* Live inventory state — never invent stock or delivery promises. */}
                                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 11, marginBottom: 10, marginTop: 4 }}>
-                                      <span style={{ color: (product.stock ?? 25) <= 5 ? "#DC2626" : "#16A34A", fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
-                                        <span style={{ width: 6, height: 6, borderRadius: "50%", background: (product.stock ?? 25) <= 5 ? "#DC2626" : "#22C55E" }} />
-                                        {(product.stock ?? 25) <= 5 ? `Only ${product.stock} units left` : "In Stock • Ships in 24h"}
+                                      <span style={{ color: product.stock <= 0 ? "#991B1B" : product.stock <= 5 ? "#B45309" : "#166534", fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}>
+                                        <span style={{ width: 6, height: 6, borderRadius: "50%", background: product.stock <= 0 ? "#DC2626" : product.stock <= 5 ? "#F59E0B" : "#22C55E" }} />
+                                        {product.stock <= 0 ? "Currently unavailable" : product.stock <= 5 ? `${product.stock} available` : "Available to order"}
                                       </span>
-                                      <div style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 11, color: "#F59E0B", fontWeight: 700 }}>
-                                        <span>★</span>
-                                        <span style={{ color: "#1E293B" }}>{(product.rating || 4.8).toFixed(1)}</span>
-                                      </div>
+                                      {Number(product.reviewCount || 0) > 0 && Number(product.rating || 0) > 0 && (
+                                        <div style={{ display: "flex", alignItems: "center", gap: 3, fontSize: 11, color: "#F59E0B", fontWeight: 700 }}>
+                                          <span>★</span>
+                                          <span style={{ color: "#1E293B" }}>{Number(product.rating).toFixed(1)} ({product.reviewCount})</span>
+                                        </div>
+                                      )}
                                     </div>
 
                                     {/* Primary High-Contrast Conversion CTA */}
@@ -931,6 +953,7 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                                     >
                                       <button
                                         type="button"
+                                        disabled={product.stock <= 0}
                                         onClick={(e) => {
                                           e.preventDefault();
                                           e.stopPropagation();
@@ -946,7 +969,8 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                                           fontSize: 12.5,
                                           fontWeight: 700,
                                           letterSpacing: "0.02em",
-                                          cursor: "pointer",
+                                           cursor: product.stock > 0 ? "pointer" : "not-allowed",
+                                           opacity: product.stock > 0 ? 1 : 0.55,
                                           display: "flex",
                                           alignItems: "center",
                                           justifyContent: "center",
@@ -965,7 +989,7 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                                         aria-label={`Add ${product.name} to care bag`}
                                       >
                                         <span>🛍️</span>
-                                        <span>Add to Care Bag</span>
+                                         <span>{product.stock > 0 ? "Add to Care Bag" : "Unavailable"}</span>
                                       </button>
 
                                       <button
@@ -1587,28 +1611,7 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
       }
 
       case "faq": {
-        const FAQ_ITEMS = [
-          {
-            q: "How is the quality of Queens Care formulations checked?",
-            a: "Every batch undergoes quality testing — including potency and purity checks — before release, and full ingredient information is printed on every label."
-          },
-          {
-            q: "Do I require a prescription to order formulations on this website?",
-            a: "Our over-the-counter wellness bioactives, dietary supplements, and therapeutic vitamins do not require a prescription. For any specialized clinical formulations requiring doctor authorization, clear verification prompts are provided."
-          },
-          {
-            q: "How fast is shipping and how are formulations protected during transit?",
-            a: "Orders dispatch within 24 hours from our Mumbai Central Formulation Hub. Formulations are packed in climate-resilient, tamper-evident protective containers. Metro delivery arrives within 48–72 hours across India."
-          },
-          {
-            q: "What is the Queens Care Authenticity Guarantee and Return Policy?",
-            a: "We guarantee 100% authentic formulations sourced directly from our certified production lines. If your sealed package arrives compromised or unsatisfied, we provide a 7-day hassle-free return and replacement protocol."
-          },
-          {
-            q: "Are all active bioactives and excipients 100% disclosed?",
-            a: "Yes. Queens Care adheres to full INCI disclosure. Every bioactive concentration, USP grade, molecular carrier, and non-active excipient is published with zero hidden fillers or unlisted binders."
-          }
-        ];
+        const FAQ_ITEMS = faqs.map((faq) => ({ q: faq.question, a: faq.answer }));
 
         return (
           <section
@@ -1635,7 +1638,7 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                     marginBottom: 10,
                   }}
                 >
-                  ✦ Clinical Purity &amp; Purchase Assurance
+                  ✦ Questions &amp; Answers
                 </span>
                 <h2
                   style={{
@@ -1649,12 +1652,12 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                   {String(c.heading || "Frequently Asked Clinical Questions")}
                 </h2>
                 <p style={{ fontSize: 14.5, color: "#64748B", maxWidth: 580, margin: "0 auto", lineHeight: 1.6 }}>
-                  Everything you need to know about our pharmaceutical rigor, batch verification, and direct order fulfillment.
+                  Answers are maintained in the Queens Care content system and shown here as published.
                 </p>
               </div>
 
               <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {FAQ_ITEMS.map((item, fIdx) => (
+                {FAQ_ITEMS.length > 0 ? FAQ_ITEMS.map((item, fIdx) => (
                   <details
                     key={fIdx}
                     style={{
@@ -1685,7 +1688,9 @@ export default function SectionRenderer({ sec, idx, shared }: SectionRendererPro
                       {item.a}
                     </p>
                   </details>
-                ))}
+                )) : (
+                  <p style={{ color: "#64748B", textAlign: "center", margin: 0 }}>FAQ content is being prepared by the Queens Care team.</p>
+                )}
               </div>
             </div>
           </section>

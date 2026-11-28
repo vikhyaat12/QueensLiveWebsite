@@ -35,6 +35,14 @@ export type BlogPostItem = {
   featured?: boolean;
 };
 
+export type FAQItem = {
+  id: string;
+  question: string;
+  answer: string;
+  category?: string;
+  sort?: number;
+};
+
 export type HomeShared = {
   loading: boolean;
   products: Product[];
@@ -51,6 +59,7 @@ export type HomeShared = {
   subscribe: (event: React.FormEvent<HTMLFormElement>) => void;
   getHpContent: (type: string) => Record<string, unknown>;
   blogPosts: BlogPostItem[];
+  faqs: FAQItem[];
   // header + footer brand chrome
   logoUrl: string;
   logoFailed: boolean;

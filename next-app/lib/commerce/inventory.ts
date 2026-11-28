@@ -1,6 +1,7 @@
 import "server-only";
 import { fileDb } from "./file-db";
 import { store } from "./store";
+import { prisma, hasDatabaseUrl } from "@/lib/prisma";
 import type {
   Product,
   ProductVariant,
@@ -185,7 +186,14 @@ export const inventoryService = {
     category?: string;
   }): Promise<InventoryItemView[]> {
     const products = await store.products.all();
-    const subs = fileDb.collection("backInStockSubscriptions") as Array<Record<string, unknown>>;
+    let subs: Array<Record<string, unknown>> = [];
+    if (hasDatabaseUrl) {
+      try {
+        subs = (await prisma.backInStockSubscription.findMany({ where: { status: "pending" } })) as unknown as Array<Record<string, unknown>>;
+      } catch {}
+    } else {
+      subs = fileDb.collection("backInStockSubscriptions") as Array<Record<string, unknown>>;
+    }
 
     let filtered = products;
 
@@ -335,7 +343,30 @@ export const inventoryService = {
       createdAt: now(),
     };
 
-    fileDb.insert("inventoryTransactions", transaction as unknown as Record<string, unknown>);
+    if (hasDatabaseUrl) {
+      try {
+        await prisma.inventoryTransaction.create({
+          data: {
+            id: transaction.id,
+            productId: transaction.productId,
+            productName: transaction.productName,
+            sku: transaction.sku,
+            type: transaction.type,
+            quantity: transaction.quantity,
+            qtyBefore: transaction.qtyBefore,
+            qtyAfter: transaction.qtyAfter,
+            reason: transaction.reason,
+            orderId: transaction.orderId,
+            actor: transaction.actor,
+            createdAt: new Date(transaction.createdAt),
+          },
+        });
+      } catch (err) {
+        console.error("Failed to write inventory transaction to PostgreSQL:", err);
+      }
+    } else {
+      fileDb.insert("inventoryTransactions", transaction as unknown as Record<string, unknown>);
+    }
 
     // If stock transitioned from 0 to > 0, trigger back-in-stock notification dispatch
     if (currentStock === 0 && targetStock > 0) {
@@ -433,10 +464,19 @@ export const inventoryService = {
     reason: string,
     actor: string
   ): Promise<{ success: boolean; releasedCount: number }> {
-    const txs = fileDb.findMany(
-      "inventoryTransactions",
-      (t) => t.orderId === orderId && t.type === "ORDER"
-    );
+    let txs: Array<{ productId: string; quantity: number }> = [];
+    if (hasDatabaseUrl) {
+      try {
+        txs = (await prisma.inventoryTransaction.findMany({
+          where: { orderId, type: "ORDER" },
+        })) as unknown as Array<{ productId: string; quantity: number }>;
+      } catch {}
+    } else {
+      txs = fileDb.findMany(
+        "inventoryTransactions",
+        (t) => t.orderId === orderId && t.type === "ORDER"
+      ) as unknown as Array<{ productId: string; quantity: number }>;
+    }
 
     let releasedCount = 0;
     for (const tx of txs) {
@@ -465,6 +505,22 @@ export const inventoryService = {
     type?: string;
     limit?: number;
   }): Promise<InventoryTransaction[]> {
+    const limit = query?.limit || 100;
+    if (hasDatabaseUrl) {
+      try {
+        const where: Record<string, unknown> = {};
+        if (query?.productId) {
+          where.OR = [{ productId: query.productId }, { sku: query.productId }];
+        }
+        if (query?.type) where.type = query.type;
+        const res = await prisma.inventoryTransaction.findMany({
+          where: where as never,
+          orderBy: { createdAt: "desc" },
+          take: limit,
+        });
+        return res as unknown as InventoryTransaction[];
+      } catch {}
+    }
     const all = fileDb.collection("inventoryTransactions") as unknown as InventoryTransaction[];
     let filtered = [...all];
 
@@ -482,7 +538,6 @@ export const inventoryService = {
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
 
-    const limit = query?.limit || 100;
     return filtered.slice(0, limit);
   },
 
@@ -502,6 +557,35 @@ export const inventoryService = {
     }
 
     const email = params.email.toLowerCase().trim();
+    if (hasDatabaseUrl) {
+      try {
+        const existing = await prisma.backInStockSubscription.findFirst({
+          where: { productSlug: params.productSlug, email, status: "pending" },
+        });
+        if (existing) {
+          return {
+            success: true,
+            duplicate: true,
+            message: "You are already subscribed to back-in-stock updates for this formulation.",
+          };
+        }
+        await prisma.backInStockSubscription.create({
+          data: {
+            productId: product.id,
+            productSlug: product.slug,
+            productName: product.name,
+            email,
+            phone: params.phone,
+            status: "pending",
+          },
+        });
+        return {
+          success: true,
+          message: `We will notify ${email} as soon as ${product.name} is available.`,
+        };
+      } catch {}
+    }
+
     const existing = fileDb.findOne(
       "backInStockSubscriptions",
       (s) =>
@@ -542,6 +626,24 @@ export const inventoryService = {
    * Dispatches notifications to customers waiting for restocked formulation.
    */
   async notifySubscribers(productSlug: string, productName: string): Promise<number> {
+    if (hasDatabaseUrl) {
+      try {
+        const subs = await prisma.backInStockSubscription.findMany({
+          where: { productSlug, status: "pending" },
+        });
+        if (subs.length > 0) {
+          await prisma.backInStockSubscription.updateMany({
+            where: { productSlug, status: "pending" },
+            data: { status: "notified", notifiedAt: new Date() },
+          });
+          for (const s of subs) {
+            console.log(`[BACK IN STOCK ALERT] Dispatched to ${s.email} for ${productName} (/products/${productSlug})`);
+          }
+        }
+        return subs.length;
+      } catch {}
+    }
+
     const subs = fileDb.findMany(
       "backInStockSubscriptions",
       (s) => s.productSlug === productSlug && s.status === "pending"

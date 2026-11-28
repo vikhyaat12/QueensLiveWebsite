@@ -1,63 +1,70 @@
 import "server-only";
 import { randomUUID, randomBytes } from "crypto";
 import { Prisma } from "@prisma/client";
-import { prisma } from "@/lib/prisma";
+import { prisma, hasDatabaseUrl, isProduction, assertDbReady } from "@/lib/prisma";
 import { fileDb } from "./file-db";
-import type { AuthUser, B2BApplication, BlogPost, CartLine, ContactMessage, Notification, Order, PaymentStatus, Product, Review, ShippingDetails, SiteContent, User } from "./types";
+import type {
+	AuthUser,
+	B2BApplication,
+	BlogPost,
+	CartLine,
+	ContactMessage,
+	Notification,
+	Order,
+	PaymentStatus,
+	Product,
+	Review,
+	ShippingDetails,
+	SiteContent,
+	User,
+} from "./types";
 
 type OrderLineInput = CartLine & { unitPrice?: number };
 const now = () => new Date().toISOString();
 
-const usePrisma = Boolean(process.env.DATABASE_URL);
-
 export const store = {
 	products: {
 		list: async (): Promise<Product[]> => {
-			if (usePrisma) {
-				try {
-					return (await prisma.product.findMany({ where: { active: true } })) as unknown as Product[];
-				} catch {}
+			if (hasDatabaseUrl) {
+				return (await prisma.product.findMany({ where: { active: true } })) as unknown as Product[];
 			}
-			const items = fileDb.findMany("products", p => p.active !== false);
+			assertDbReady();
+			const items = fileDb.findMany("products", (p) => p.active !== false);
 			return items as unknown as Product[];
 		},
 		all: async (): Promise<Product[]> => {
-			if (usePrisma) {
-				try {
-					const products = await prisma.product.findMany();
-					return products as unknown as Product[];
-				} catch {}
+			if (hasDatabaseUrl) {
+				return (await prisma.product.findMany()) as unknown as Product[];
 			}
+			assertDbReady();
 			const items = fileDb.findMany("products");
 			return items as unknown as Product[];
 		},
 		bySlug: async (slug: string): Promise<Product | null> => {
-			if (usePrisma) {
-				try {
-					const product = await prisma.product.findFirst({
-						where: { OR: [{ slug }, { id: slug }] }
-					});
-					if (product) return product as unknown as Product;
-				} catch {}
+			if (hasDatabaseUrl) {
+				const product = await prisma.product.findFirst({
+					where: { OR: [{ slug }, { id: slug }] },
+				});
+				return (product as unknown as Product) || null;
 			}
+			assertDbReady();
 			const item = fileDb.findOne("products", (p) => p.slug === slug || p.id === slug);
-			return item as unknown as Product | null;
+			return (item as unknown as Product) || null;
 		},
 		save: async (input: Partial<Product> & { slug?: string }): Promise<Product> => {
-			if (usePrisma) {
-				try {
-					const up = await prisma.product.upsert({
-						where: { slug: String(input.slug) },
-						update: input as unknown as Prisma.ProductUpdateInput,
-						create: input as unknown as Prisma.ProductCreateInput
-					});
-					// Also mirror to fileDb
-					fileDb.update("products", { id: up.id, slug: up.slug }, up as unknown as Record<string, unknown>);
-					return up as unknown as Product;
-				} catch {}
+			if (hasDatabaseUrl) {
+				const slug = input.slug || (input.id ? (await prisma.product.findUnique({ where: { id: input.id } }))?.slug : undefined) || String(input.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+				const id = input.id || (await prisma.product.findUnique({ where: { slug } }))?.id || `p-${Date.now().toString(36)}`;
+				const up = await prisma.product.upsert({
+					where: { slug },
+					update: { ...input, slug } as unknown as Prisma.ProductUpdateInput,
+					create: { ...input, id, slug } as unknown as Prisma.ProductCreateInput,
+				});
+				return up as unknown as Product;
 			}
-			const id = input.id || (input.slug ? fileDb.findOne("products", p => p.slug === input.slug)?.id : undefined) || `p-${Date.now().toString(36)}`;
-			const slug = input.slug || (input.id ? fileDb.findOne("products", p => p.id === input.id)?.slug : undefined) || String(input.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
+			assertDbReady();
+			const id = input.id || (input.slug ? fileDb.findOne("products", (p) => p.slug === input.slug)?.id : undefined) || `p-${Date.now().toString(36)}`;
+			const slug = input.slug || (input.id ? fileDb.findOne("products", (p) => p.id === input.id)?.slug : undefined) || String(input.name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-");
 			const existing = (fileDb.findOne("products", (p) => p.id === id || p.slug === slug) || {}) as Record<string, unknown>;
 			const item = {
 				id,
@@ -100,32 +107,32 @@ export const store = {
 			return updated as unknown as Product;
 		},
 		delete: async (idOrSlug: string): Promise<boolean> => {
-			if (usePrisma) {
+			if (hasDatabaseUrl) {
 				try {
 					await prisma.product.delete({ where: { id: idOrSlug } });
-					fileDb.remove("products", idOrSlug);
 					return true;
 				} catch {
 					try {
 						await prisma.product.delete({ where: { slug: idOrSlug } });
-						fileDb.remove("products", idOrSlug);
 						return true;
-					} catch {}
+					} catch {
+						return false;
+					}
 				}
 			}
+			assertDbReady();
 			const removed = fileDb.remove("products", idOrSlug);
 			return Boolean(removed);
 		},
 		decrementStock: async (slugOrId: string, quantity: number): Promise<boolean> => {
-			if (usePrisma) {
-				try {
-					const updated = await prisma.product.updateMany({
-						where: { OR: [{ slug: slugOrId }, { id: slugOrId }], stock: { gte: quantity } },
-						data: { stock: { decrement: quantity } }
-					});
-					if (updated.count > 0) return true;
-				} catch {}
+			if (hasDatabaseUrl) {
+				const updated = await prisma.product.updateMany({
+					where: { OR: [{ slug: slugOrId }, { id: slugOrId }], stock: { gte: quantity } },
+					data: { stock: { decrement: quantity } },
+				});
+				return updated.count > 0;
 			}
+			assertDbReady();
 			const p = fileDb.findOne("products", (x) => x.slug === slugOrId || x.id === slugOrId);
 			if (!p || Number(p.stock || 0) < quantity) return false;
 			const newStock = Number(p.stock) - quantity;
@@ -135,29 +142,29 @@ export const store = {
 	},
 	users: {
 		hasAny: async (): Promise<boolean> => {
-			if (usePrisma) {
-				try { return (await prisma.user.count()) > 0; } catch {}
+			if (hasDatabaseUrl) {
+				return (await prisma.user.count()) > 0;
 			}
+			assertDbReady();
 			return fileDb.collection("users").length > 0;
 		},
 		list: async (query?: { search?: string; status?: string; role?: string }): Promise<AuthUser[]> => {
-			if (usePrisma) {
-				try {
-					const where: Prisma.UserWhereInput = {};
-					if (query?.role) where.role = query.role as Prisma.EnumRoleFilter;
-					if (query?.status === "active") where.isActive = true;
-					else if (query?.status === "disabled" || query?.status === "deactivated") where.isActive = false;
-					if (query?.search) {
-						where.OR = [
-							{ name: { contains: query.search, mode: "insensitive" } },
-							{ email: { contains: query.search, mode: "insensitive" } },
-							{ phone: { contains: query.search, mode: "insensitive" } },
-						];
-					}
-					const users = await prisma.user.findMany({ where, orderBy: { createdAt: "desc" } });
-					return users as unknown as AuthUser[];
-				} catch {}
+			if (hasDatabaseUrl) {
+				const where: Prisma.UserWhereInput = {};
+				if (query?.role) where.role = query.role as Prisma.EnumRoleFilter;
+				if (query?.status === "active") where.isActive = true;
+				else if (query?.status === "disabled" || query?.status === "deactivated") where.isActive = false;
+				if (query?.search) {
+					where.OR = [
+						{ name: { contains: query.search, mode: "insensitive" } },
+						{ email: { contains: query.search, mode: "insensitive" } },
+						{ phone: { contains: query.search, mode: "insensitive" } },
+					];
+				}
+				const users = await prisma.user.findMany({ where, orderBy: { createdAt: "desc" } });
+				return users as unknown as AuthUser[];
 			}
+			assertDbReady();
 			const all = (fileDb.collection("users") || []) as unknown as AuthUser[];
 			return all.filter((u) => {
 				if (query?.role && u.role !== query.role) return false;
@@ -175,42 +182,47 @@ export const store = {
 			});
 		},
 		findEmail: async (email: string): Promise<AuthUser | null> => {
-			if (usePrisma) {
-				try {
-					const user = await prisma.user.findUnique({ where: { email } });
-					if (user) return user as unknown as AuthUser;
-				} catch {}
+			if (hasDatabaseUrl) {
+				const user = await prisma.user.findFirst({
+					where: { email: { equals: email, mode: "insensitive" } },
+				});
+				return (user as unknown as AuthUser) || null;
 			}
-			const item = fileDb.findOne("users", u => String(u.email).toLowerCase() === email.toLowerCase());
-			return item as unknown as AuthUser | null;
+			assertDbReady();
+			const item = fileDb.findOne("users", (u) => String(u.email).toLowerCase() === email.toLowerCase());
+			return (item as unknown as AuthUser) || null;
 		},
 		byId: async (id: string): Promise<AuthUser | null> => {
-			if (usePrisma) {
-				try {
-					const user = await prisma.user.findUnique({ where: { id } });
-					if (user) return user as unknown as AuthUser;
-				} catch {}
+			if (hasDatabaseUrl) {
+				const user = await prisma.user.findUnique({ where: { id } });
+				return (user as unknown as AuthUser) || null;
 			}
-			const item = fileDb.findOne("users", u => u.id === id);
-			return item as unknown as AuthUser | null;
+			assertDbReady();
+			const item = fileDb.findOne("users", (u) => u.id === id);
+			return (item as unknown as AuthUser) || null;
 		},
 		create: async (input: Partial<User> & { passwordHash: string }): Promise<AuthUser> => {
 			const status = input.status || "active";
 			const isActive = status !== "disabled" && status !== "deactivated";
 			const tokenVersion = input.tokenVersion || 1;
-			if (usePrisma) {
-				try {
-					const user = await prisma.user.create({
-						data: {
-							...input,
-							phone: input.phone || null,
-							isActive,
-						} as unknown as Prisma.UserCreateInput
-					});
-					fileDb.insert("users", { ...user, status, tokenVersion } as unknown as Record<string, unknown>);
-					return { ...user, status, tokenVersion } as unknown as AuthUser;
-				} catch {}
+			if (hasDatabaseUrl) {
+				const user = await prisma.user.create({
+					data: {
+						id: input.id || `usr-${randomUUID().slice(0, 8)}`,
+						email: input.email || "",
+						name: input.name || "",
+						phone: input.phone || null,
+						role: (input.role as "admin" | "customer" | "staff" | "b2b") || "customer",
+						passwordHash: input.passwordHash,
+						status,
+						isActive,
+						tokenVersion,
+						permissions: Array.isArray(input.permissions) ? input.permissions : [],
+					},
+				});
+				return user as unknown as AuthUser;
 			}
+			assertDbReady();
 			const user = {
 				id: input.id || `usr-${randomUUID().slice(0, 8)}`,
 				email: input.email || "",
@@ -232,13 +244,14 @@ export const store = {
 			if (patch.status !== undefined) {
 				sanitizedPatch.isActive = patch.status !== "disabled" && patch.status !== "deactivated";
 			}
-			if (usePrisma) {
-				try {
-					const u = await prisma.user.update({ where: { id }, data: sanitizedPatch as never });
-					fileDb.update("users", id, { ...u, ...sanitizedPatch, updatedAt: now() } as unknown as Record<string, unknown>);
-					return { ...u, ...sanitizedPatch } as unknown as AuthUser;
-				} catch {}
+			if (hasDatabaseUrl) {
+				const u = await prisma.user.update({
+					where: { id },
+					data: sanitizedPatch as Prisma.UserUpdateInput,
+				});
+				return u as unknown as AuthUser;
 			}
+			assertDbReady();
 			const updated = fileDb.update("users", id, { ...sanitizedPatch, updatedAt: now() });
 			return updated as unknown as AuthUser | null;
 		},
@@ -247,13 +260,15 @@ export const store = {
 		createToken: async (userId: string, email: string): Promise<string> => {
 			const token = randomBytes(32).toString("hex");
 			const expiresAt = new Date(Date.now() + 3600000).toISOString(); // 1 hour
-			if (usePrisma) {
-				try {
-					await prisma.emailToken.deleteMany({ where: { userId, type: "reset" } });
-					await prisma.emailToken.create({ data: { userId, token, type: "reset", expiresAt: new Date(expiresAt) } });
-				} catch {}
+			if (hasDatabaseUrl) {
+				await prisma.emailToken.deleteMany({ where: { userId, type: "reset" } });
+				await prisma.emailToken.create({
+					data: { userId, token, type: "reset", expiresAt: new Date(expiresAt) },
+				});
+				return token;
 			}
-			const existing = fileDb.findMany("passwordResets", r => r.userId === userId || r.email === email);
+			assertDbReady();
+			const existing = fileDb.findMany("passwordResets", (r) => r.userId === userId || r.email === email);
 			for (const r of existing) {
 				if (r.id) fileDb.remove("passwordResets", String(r.id));
 			}
@@ -269,28 +284,28 @@ export const store = {
 			return token;
 		},
 		verifyToken: async (token: string): Promise<{ userId: string; email: string } | null> => {
-			if (usePrisma) {
-				try {
-					const emailToken = await prisma.emailToken.findUnique({ where: { token } });
-					if (emailToken && emailToken.type === "reset" && !emailToken.used && emailToken.expiresAt > new Date()) {
-						const user = await prisma.user.findUnique({ where: { id: emailToken.userId } });
-						return user ? { userId: user.id, email: user.email } : null;
-					}
-				} catch {}
+			if (hasDatabaseUrl) {
+				const emailToken = await prisma.emailToken.findUnique({ where: { token } });
+				if (emailToken && emailToken.type === "reset" && !emailToken.used && emailToken.expiresAt > new Date()) {
+					const user = await prisma.user.findUnique({ where: { id: emailToken.userId } });
+					return user ? { userId: user.id, email: user.email } : null;
+				}
+				return null;
 			}
-			const record = fileDb.findOne("passwordResets", r => r.token === token);
+			assertDbReady();
+			const record = fileDb.findOne("passwordResets", (r) => r.token === token);
 			if (!record) return null;
 			if (record.used) return null;
 			if (new Date(String(record.expiresAt)).getTime() <= Date.now()) return null;
 			return { userId: String(record.userId), email: String(record.email) };
 		},
 		consumeToken: async (token: string): Promise<boolean> => {
-			if (usePrisma) {
-				try {
-					await prisma.emailToken.update({ where: { token }, data: { used: true } });
-				} catch {}
+			if (hasDatabaseUrl) {
+				await prisma.emailToken.update({ where: { token }, data: { used: true } });
+				return true;
 			}
-			const record = fileDb.findOne("passwordResets", r => r.token === token);
+			assertDbReady();
+			const record = fileDb.findOne("passwordResets", (r) => r.token === token);
 			if (record && record.id) {
 				fileDb.update("passwordResets", String(record.id), { used: true, consumedAt: now() });
 				return true;
@@ -299,24 +314,29 @@ export const store = {
 		},
 	},
 	orders: {
-		list: async (user?: User) => {
-			if (usePrisma) {
-				try {
-					if (!user || user.role === "admin") return (await prisma.order.findMany({ include: { lines: { include: { product: true } } }, orderBy: { createdAt: "desc" } })) as unknown as Order[];
-					return (await prisma.order.findMany({ where: { userId: user.id }, include: { lines: { include: { product: true } } }, orderBy: { createdAt: "desc" } })) as unknown as Order[];
-				} catch {}
+		list: async (user?: User): Promise<Order[]> => {
+			if (hasDatabaseUrl) {
+				const where = !user || user.role === "admin" ? {} : { userId: user.id };
+				return (await prisma.order.findMany({
+					where,
+					include: { lines: { include: { product: true } } },
+					orderBy: { createdAt: "desc" },
+				})) as unknown as Order[];
 			}
+			assertDbReady();
 			const all = fileDb.findMany("orders");
 			if (!user || user.role === "admin") return all as unknown as Order[];
 			return all.filter((o) => o.userId === user.id) as unknown as Order[];
 		},
-		byId: async (id: string) => {
-			if (usePrisma) {
-				try {
-					return (await prisma.order.findUnique({ where: { id }, include: { lines: { include: { product: true } } } })) as unknown as Order | null;
-				} catch {}
+		byId: async (id: string): Promise<Order | null> => {
+			if (hasDatabaseUrl) {
+				return (await prisma.order.findUnique({
+					where: { id },
+					include: { lines: { include: { product: true } } },
+				})) as unknown as Order | null;
 			}
-			const found = fileDb.findOne("orders", o => o.id === id);
+			assertDbReady();
+			const found = fileDb.findOne("orders", (o) => o.id === id);
 			if (found) {
 				const allProducts = fileDb.findMany("products");
 				const rawLines = Array.isArray(found.lines) ? found.lines : [];
@@ -338,7 +358,29 @@ export const store = {
 			}
 			return null;
 		},
-		create: async (userId: string, lines: OrderLineInput[], total: number, shipping?: ShippingDetails, details?: { subtotal?: number; discount?: number; shippingFee?: number; couponCode?: string; paymentMethod?: string; paymentStatus?: PaymentStatus; trackingCode?: string; courier?: string; notes?: string; prescriptionKey?: string; prescriptionFilename?: string; prescriptionStatus?: string; prescriptionNotes?: string; donationAmount?: number; invoiceNo?: string }) => {
+		create: async (
+			userId: string,
+			lines: OrderLineInput[],
+			total: number,
+			shipping?: ShippingDetails,
+			details?: {
+				subtotal?: number;
+				discount?: number;
+				shippingFee?: number;
+				couponCode?: string;
+				paymentMethod?: string;
+				paymentStatus?: PaymentStatus;
+				trackingCode?: string;
+				courier?: string;
+				notes?: string;
+				prescriptionKey?: string;
+				prescriptionFilename?: string;
+				prescriptionStatus?: string;
+				prescriptionNotes?: string;
+				donationAmount?: number;
+				invoiceNo?: string;
+			}
+		): Promise<Order> => {
 			const trackingCode = details?.trackingCode || `QC${Math.floor(100000 + Math.random() * 899999)}`;
 			const subtotal = details?.subtotal !== undefined ? details.subtotal : total;
 			const discount = details?.discount || 0;
@@ -350,29 +392,101 @@ export const store = {
 			const prescriptionStatus = details?.prescriptionStatus || (prescriptionKey ? "submitted" : "not_submitted");
 			const prescriptionNotes = details?.prescriptionNotes;
 
-			if (usePrisma) {
-				try {
-					const data: Record<string, unknown> = {
-						userId,
-						subtotal,
-						discount,
-						shippingFee,
-						tax: 0,
-						total,
-						status: "pending",
-						paymentStatus,
-						paymentMethod,
-						couponCode: details?.couponCode,
-						trackingCode,
-						lines: { create: lines.map((l) => ({ product: { connect: { slug: l.productId } }, quantity: l.quantity, unitPrice: l.unitPrice ?? 0 })) }
-					};
-					if (shipping) data.shipping = shipping;
-					const order = await prisma.order.create({ data: data as unknown as Prisma.OrderCreateInput, include: { lines: true } });
-					const orderWithRx = { ...order, prescriptionKey, prescriptionFilename, prescriptionStatus, prescriptionNotes };
-					fileDb.insert("orders", orderWithRx as unknown as Record<string, unknown>);
-					return orderWithRx as unknown as Order;
-				} catch {}
+			if (hasDatabaseUrl) {
+				// Interactive transaction ensures atomicity across order creation, inventory decrement, and coupon usage
+				return await prisma.$transaction(async (tx) => {
+					const resolvedLines: Array<{ productId: string; quantity: number; unitPrice: number }> = [];
+
+					for (const line of lines) {
+						const prod = await tx.product.findFirst({
+							where: { OR: [{ slug: line.productId }, { id: line.productId }] },
+						});
+						if (!prod) {
+							throw new Error(`Product ${line.productId} not found during order placement.`);
+						}
+						if (!prod.preorderEnabled) {
+							if (prod.stock < line.quantity) {
+								throw new Error(`Insufficient stock for ${prod.name}. Available: ${prod.stock}`);
+							}
+							await tx.product.update({
+								where: { id: prod.id },
+								data: { stock: { decrement: line.quantity } },
+							});
+							await tx.inventoryTransaction.create({
+								data: {
+									productId: prod.id,
+									productName: prod.name,
+									sku: prod.sku || prod.slug,
+									type: "ORDER",
+									quantity: -line.quantity,
+									qtyBefore: prod.stock,
+									qtyAfter: prod.stock - line.quantity,
+									reason: "Customer order checkout",
+									actor: userId,
+								},
+							});
+						}
+						resolvedLines.push({
+							productId: prod.id,
+							quantity: line.quantity,
+							unitPrice: line.unitPrice ?? prod.price,
+						});
+					}
+
+					const order = await tx.order.create({
+						data: {
+							id: `QC-${Date.now().toString(36).toUpperCase()}`,
+							userId,
+							subtotal,
+							discount,
+							shippingFee,
+							tax: 0,
+							total,
+							status: "pending",
+							paymentStatus,
+							paymentMethod,
+							couponCode: details?.couponCode,
+							trackingCode,
+							courier: details?.courier,
+							notes: details?.notes,
+							prescriptionKey,
+							prescriptionFilename,
+							prescriptionStatus,
+							prescriptionNotes,
+							donationAmount: details?.donationAmount || 0,
+							invoiceNo: details?.invoiceNo,
+							shipping: (shipping as Prisma.InputJsonValue) || Prisma.JsonNull,
+							lines: {
+								create: resolvedLines,
+							},
+						},
+						include: { lines: { include: { product: true } } },
+					});
+
+					if (details?.couponCode) {
+						const normCode = details.couponCode.toUpperCase();
+						const coupon = await tx.coupon.findUnique({ where: { code: normCode } });
+						if (coupon) {
+							await tx.coupon.update({
+								where: { id: coupon.id },
+								data: { usedCount: { increment: 1 } },
+							});
+							await tx.couponUsage.create({
+								data: {
+									couponId: coupon.id,
+									userId,
+									orderId: order.id,
+									discount,
+								},
+							});
+						}
+					}
+
+					return order as unknown as Order;
+				});
 			}
+
+			assertDbReady();
 			const item: Order = {
 				id: `QC-${Date.now().toString(36).toUpperCase()}`,
 				userId,
@@ -398,119 +512,111 @@ export const store = {
 			fileDb.insert("orders", item as unknown as Record<string, unknown>);
 			return item;
 		},
-		update: async (id: string, patch: Partial<Order>) => {
-			if (usePrisma) {
-				try {
-					const u = await prisma.order.update({ where: { id }, data: patch as unknown as Prisma.OrderUpdateInput });
-					fileDb.update("orders", id, u as unknown as Record<string, unknown>);
-					return u as unknown as Order;
-				} catch {}
+		update: async (id: string, patch: Partial<Order>): Promise<Order | null> => {
+			if (hasDatabaseUrl) {
+				const u = await prisma.order.update({
+					where: { id },
+					data: patch as unknown as Prisma.OrderUpdateInput,
+					include: { lines: { include: { product: true } } },
+				});
+				return u as unknown as Order;
 			}
+			assertDbReady();
 			const updated = fileDb.update("orders", id, patch as Record<string, unknown>);
 			return updated as unknown as Order | null;
 		},
 		findRecentDuplicate: async (userId: string, linesKey: string, total: number): Promise<Order | null> => {
 			const cutoffMs = Date.now() - 10 * 60 * 1000;
-			if (usePrisma) {
-				try {
-					const orders = (await prisma.order.findMany({
-						where: { userId, status: "pending", total, createdAt: { gte: new Date(cutoffMs) } },
-						include: { lines: { include: { product: true } } },
-					})) as unknown as Array<{ id: string; lines: Array<{ quantity: number; product: { slug: string } }> }>;
-					const hit = orders.find((o) => o.lines.map((l) => `${l.product.slug}:${l.quantity}`).sort().join("|") === linesKey);
-					if (hit) return hit as unknown as Order;
-				} catch {}
+			if (hasDatabaseUrl) {
+				const orders = (await prisma.order.findMany({
+					where: { userId, status: "pending", total, createdAt: { gte: new Date(cutoffMs) } },
+					include: { lines: { include: { product: true } } },
+				})) as unknown as Array<{ id: string; lines: Array<{ quantity: number; product: { slug: string } }> }>;
+				const hit = orders.find((o) => o.lines.map((l) => `${l.product.slug}:${l.quantity}`).sort().join("|") === linesKey);
+				return (hit as unknown as Order) || null;
 			}
+			assertDbReady();
 			const all = fileDb.findMany("orders");
 			const match = all.find((o) => {
 				const lines = (o.lines as OrderLineInput[]) || [];
-				return o.userId === userId && o.status === "pending" && Number(o.total) === total && new Date(String(o.createdAt)).getTime() >= cutoffMs && lines.map((l) => `${l.productId}:${l.quantity}`).sort().join("|") === linesKey;
+				return (
+					o.userId === userId &&
+					o.status === "pending" &&
+					Number(o.total) === total &&
+					new Date(String(o.createdAt)).getTime() >= cutoffMs &&
+					lines.map((l) => `${l.productId}:${l.quantity}`).sort().join("|") === linesKey
+				);
 			});
 			return (match as unknown as Order) || null;
 		},
 	},
 	content: {
-		list: async () => {
-			if (usePrisma) {
-				try { return (await prisma.content.findMany()) as unknown as SiteContent[]; } catch {}
+		list: async (): Promise<SiteContent[]> => {
+			if (hasDatabaseUrl) {
+				return (await prisma.content.findMany()) as unknown as SiteContent[];
 			}
+			assertDbReady();
 			return fileDb.findMany("content") as unknown as SiteContent[];
 		},
-		get: async (key: string) => {
-			if (usePrisma) {
-				try {
-					const c = await prisma.content.findUnique({ where: { key } });
-					if (c) return c as unknown as SiteContent;
-				} catch {}
+		get: async (key: string): Promise<SiteContent | null> => {
+			if (hasDatabaseUrl) {
+				const c = await prisma.content.findUnique({ where: { key } });
+				return (c as unknown as SiteContent) || null;
 			}
-			return (fileDb.findOne("content", c => c.key === key) as unknown as SiteContent) || null;
+			assertDbReady();
+			return (fileDb.findOne("content", (c) => c.key === key) as unknown as SiteContent) || null;
 		},
-		save: async (key: string, value: unknown) => {
-			if (usePrisma) {
-				try {
-					const c = await prisma.content.upsert({
-						where: { key },
-						update: { value } as Prisma.ContentUpdateInput,
-						create: { key, value } as Prisma.ContentCreateInput
-					});
-					fileDb.update("content", { key }, c as unknown as Record<string, unknown>);
-					return c as unknown as SiteContent;
-				} catch {}
+		save: async (key: string, value: unknown): Promise<SiteContent> => {
+			if (hasDatabaseUrl) {
+				const c = await prisma.content.upsert({
+					where: { key },
+					update: { value: value as Prisma.InputJsonValue },
+					create: { key, value: value as Prisma.InputJsonValue },
+				});
+				return c as unknown as SiteContent;
 			}
+			assertDbReady();
 			const record = fileDb.update("content", { key }, { key, value });
 			return record as unknown as SiteContent;
 		},
 	},
 	posts: {
-		list: async (draft = false) => {
-			if (usePrisma) {
-				try {
-					return (await prisma.blogPost.findMany({
-						where: draft ? {} : { published: true, visible: true },
-						orderBy: { createdAt: "desc" },
-					})) as unknown as BlogPost[];
-				} catch {}
+		list: async (draft = false): Promise<BlogPost[]> => {
+			if (hasDatabaseUrl) {
+				return (await prisma.blogPost.findMany({
+					where: draft ? {} : { published: true, visible: true },
+					orderBy: { createdAt: "desc" },
+				})) as unknown as BlogPost[];
 			}
+			assertDbReady();
 			const all = fileDb.findMany("blogPosts");
-			const filtered = all.filter(p => draft || (p.published !== false && p.visible !== false));
+			const filtered = all.filter((p) => draft || (p.published !== false && p.visible !== false));
 			return filtered.sort((a, b) => new Date(String(b.createdAt)).getTime() - new Date(String(a.createdAt)).getTime()) as unknown as BlogPost[];
 		},
 		bySlug: async (slug: string): Promise<BlogPost | null> => {
-			if (usePrisma) {
-				try {
-					const post = await prisma.blogPost.findUnique({ where: { slug } });
-					if (post) return post as unknown as BlogPost;
-				} catch {}
+			if (hasDatabaseUrl) {
+				const post = await prisma.blogPost.findFirst({
+					where: { OR: [{ slug }, { id: slug }] },
+				});
+				return (post as unknown as BlogPost) || null;
 			}
-			const found = fileDb.findOne("blogPosts", p => p.slug === slug || p.id === slug);
+			assertDbReady();
+			const found = fileDb.findOne("blogPosts", (p) => p.slug === slug || p.id === slug);
 			return (found as unknown as BlogPost) || null;
 		},
-		save: async (input: Partial<BlogPost>) => {
-			const id = String(input.id || (input.slug ? fileDb.findOne("blogPosts", p => p.slug === input.slug)?.id : undefined) || `bp-${Date.now().toString(36)}`);
-			const slug = String(input.slug || (input.id ? fileDb.findOne("blogPosts", p => p.id === input.id)?.slug : undefined) || String(input.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-"));
-			if (usePrisma) {
-				try {
-					const { id: inputId, ...data } = input;
-					if (inputId) {
-						const existing = await prisma.blogPost.findUnique({ where: { id: inputId } });
-						if (existing) {
-							const up = (await prisma.blogPost.update({
-								where: { id: inputId },
-								data: { ...data, slug } as Prisma.BlogPostUpdateInput,
-							})) as unknown as BlogPost;
-							fileDb.update("blogPosts", { id: up.id, slug: up.slug }, up as unknown as Record<string, unknown>);
-							return up;
-						}
-					}
-					const up = (await prisma.blogPost.upsert({
-						where: { slug },
-						update: data as Prisma.BlogPostUpdateInput,
-						create: { ...data, slug } as Prisma.BlogPostCreateInput,
-					})) as unknown as BlogPost;
-					fileDb.update("blogPosts", { id: up.id, slug: up.slug }, up as unknown as Record<string, unknown>);
-					return up;
-				} catch {}
+		save: async (input: Partial<BlogPost>): Promise<BlogPost> => {
+			const slug = String(input.slug || (input.id ? (await prisma.blogPost.findUnique({ where: { id: input.id } }))?.slug : undefined) || String(input.title || "").toLowerCase().replace(/[^a-z0-9]+/g, "-"));
+			const id = String(input.id || (await prisma.blogPost.findUnique({ where: { slug } }))?.id || `bp-${Date.now().toString(36)}`);
+			if (hasDatabaseUrl) {
+				const { id: _ignored, ...data } = input;
+				const up = await prisma.blogPost.upsert({
+					where: { slug },
+					update: { ...data, slug } as Prisma.BlogPostUpdateInput,
+					create: { ...data, id, slug } as Prisma.BlogPostCreateInput,
+				});
+				return up as unknown as BlogPost;
 			}
+			assertDbReady();
 			const existing = (fileDb.findOne("blogPosts", (p) => p.id === id || p.slug === slug) || {}) as Record<string, unknown>;
 			const record = {
 				id,
@@ -543,33 +649,41 @@ export const store = {
 			const saved = fileDb.update("blogPosts", { id: String(id), slug: String(slug) }, record as Record<string, unknown>);
 			return saved as unknown as BlogPost;
 		},
-		delete: async (idOrSlug: string) => {
-			if (usePrisma) {
+		delete: async (idOrSlug: string): Promise<boolean> => {
+			if (hasDatabaseUrl) {
 				try {
 					await prisma.blogPost.delete({ where: { id: idOrSlug } });
-					fileDb.remove("blogPosts", idOrSlug);
 					return true;
 				} catch {
 					try {
 						await prisma.blogPost.delete({ where: { slug: idOrSlug } });
-						fileDb.remove("blogPosts", idOrSlug);
 						return true;
-					} catch {}
+					} catch {
+						return false;
+					}
 				}
 			}
+			assertDbReady();
 			const removed = fileDb.remove("blogPosts", idOrSlug);
 			return Boolean(removed);
 		},
 	},
 	contacts: {
-		create: async (input: Partial<ContactMessage>) => {
-			if (usePrisma) {
-				try {
-					const res = (await prisma.contactMessage.create({ data: input as unknown as Prisma.ContactMessageCreateInput })) as unknown as ContactMessage;
-					fileDb.insert("contactEnquiries", res as unknown as Record<string, unknown>);
-					return res;
-				} catch {}
+		create: async (input: Partial<ContactMessage>): Promise<ContactMessage> => {
+			if (hasDatabaseUrl) {
+				const res = await prisma.contactMessage.create({
+					data: {
+						id: `QC-CNT-${Date.now().toString(36).toUpperCase()}`,
+						name: input.name || "",
+						email: input.email || "",
+						subject: input.subject || "General Inquiry",
+						message: input.message || "",
+						read: false,
+					},
+				});
+				return res as unknown as ContactMessage;
 			}
+			assertDbReady();
 			const record = fileDb.insert("contactEnquiries", {
 				id: `QC-CNT-${Date.now().toString(36).toUpperCase()}`,
 				status: "new",
@@ -580,209 +694,206 @@ export const store = {
 		},
 	},
 	applications: {
-		all: async () => {
-			if (usePrisma) {
-				try { return (await prisma.b2BApplication.findMany({ orderBy: { createdAt: "desc" } })) as unknown as B2BApplication[]; } catch {}
+		all: async (): Promise<B2BApplication[]> => {
+			if (hasDatabaseUrl) {
+				return (await prisma.b2BApplication.findMany({ orderBy: { createdAt: "desc" } })) as unknown as B2BApplication[];
 			}
+			assertDbReady();
 			return fileDb.findMany("b2bApplications") as unknown as B2BApplication[];
 		},
-		create: async (input: Partial<B2BApplication>) => {
-			if (usePrisma) {
-				try {
-					const created = (await prisma.b2BApplication.create({ data: input as unknown as Prisma.B2BApplicationCreateInput })) as unknown as B2BApplication;
-					fileDb.insert("b2bApplications", created as unknown as Record<string, unknown>);
-					return created;
-				} catch {}
+		create: async (input: Partial<B2BApplication>): Promise<B2BApplication> => {
+			if (hasDatabaseUrl) {
+				const created = await prisma.b2BApplication.create({
+					data: input as unknown as Prisma.B2BApplicationCreateInput,
+				});
+				return created as unknown as B2BApplication;
 			}
+			assertDbReady();
 			const item = fileDb.insert("b2bApplications", { ...input, status: "pending" });
 			return item as unknown as B2BApplication;
 		},
 	},
 	reviews: {
-		list: async (productId?: string) => {
+		list: async (productId?: string): Promise<Review[]> => {
+			if (hasDatabaseUrl) {
+				return (await prisma.review.findMany({
+					where: {
+						...(productId ? { OR: [{ productId }, { product: { slug: productId } }] } : {}),
+						visible: true,
+					},
+					include: { user: true, product: true },
+					orderBy: { createdAt: "desc" },
+				})) as unknown as Review[];
+			}
+			assertDbReady();
 			let idMatch = productId ? String(productId) : undefined;
 			let slugMatch = productId ? String(productId) : undefined;
 			if (productId) {
-				const prod = fileDb.findOne("products", p => p.id === productId || p.slug === productId);
+				const prod = fileDb.findOne("products", (p) => p.id === productId || p.slug === productId);
 				if (prod) {
 					idMatch = String(prod.id);
 					slugMatch = String(prod.slug);
 				}
 			}
-			if (usePrisma) {
-				try {
-					return (await prisma.review.findMany({
-						where: { ...(productId ? { OR: [{ productId: idMatch }, { productId: slugMatch }] } : {}), visible: true },
-						include: { user: true, product: true },
-						orderBy: { createdAt: "desc" },
-					})) as unknown as Review[];
-				} catch {}
-			}
-			const all = fileDb.findMany("reviews", r => !productId || r.productId === idMatch || r.productId === slugMatch || r.productSlug === slugMatch);
-			return all.filter(r => r.visible !== false) as unknown as Review[];
+			const all = fileDb.findMany("reviews", (r) => !productId || r.productId === idMatch || r.productId === slugMatch || r.productSlug === slugMatch);
+			return all.filter((r) => r.visible !== false) as unknown as Review[];
 		},
-		all: async () => {
-			if (usePrisma) {
-				try {
-					return (await prisma.review.findMany({
-						include: { user: true, product: true },
-						orderBy: { createdAt: "desc" },
-					})) as unknown as Review[];
-				} catch {}
+		all: async (): Promise<Review[]> => {
+			if (hasDatabaseUrl) {
+				return (await prisma.review.findMany({
+					include: { user: true, product: true },
+					orderBy: { createdAt: "desc" },
+				})) as unknown as Review[];
 			}
+			assertDbReady();
 			return fileDb.findMany("reviews") as unknown as Review[];
 		},
-		create: async (input: Partial<Review> & Record<string, unknown>) => {
+		create: async (input: Partial<Review> & Record<string, unknown>): Promise<Review> => {
+			if (hasDatabaseUrl) {
+				let resolvedProductId = input.productId || "";
+				if (resolvedProductId) {
+					const prod = await prisma.product.findFirst({
+						where: { OR: [{ id: resolvedProductId }, { slug: resolvedProductId }] },
+					});
+					if (prod) resolvedProductId = prod.id;
+				}
+				const bodyText = String((input as Record<string, unknown>).comment || input.body || "Great product");
+				const authorName = String((input as Record<string, unknown>).author || (input as Record<string, unknown>).customerName || "Customer");
+				const r = await prisma.review.create({
+					data: {
+						id: `rev-${Date.now().toString(36)}`,
+						productId: resolvedProductId,
+						userId: input.userId || "usr-admin-1",
+						rating: Number(input.rating || 5),
+						title: input.title || "Product Review",
+						body: bodyText,
+						verified: Boolean(input.verified),
+						visible: input.visible !== false,
+					},
+					include: { user: true, product: true },
+				});
+				return r as unknown as Review;
+			}
+			assertDbReady();
 			let prod = null;
 			if (input.productId) {
-				prod = fileDb.findOne("products", p => p.id === input.productId || p.slug === input.productId);
+				prod = fileDb.findOne("products", (p) => p.id === input.productId || p.slug === input.productId);
 			}
 			const prodId = prod?.id || input.productId;
 			const prodSlug = prod?.slug || input.productSlug || input.productId;
-
-			// Verify purchase against real orders in fileDb:
-			let isVerifiedPurchase = false;
-			if (input.verified !== undefined) {
-				isVerifiedPurchase = Boolean(input.verified);
-			} else if (input.userId || input.customerEmail) {
-				try {
-					const orders = fileDb.findMany("orders");
-					const matchingOrder = orders.find((ord: Record<string, unknown>) => {
-						const uMatch = (input.userId && ord.userId === input.userId) ||
-							(input.customerEmail && (ord.shipping as Record<string, unknown>)?.email && String((ord.shipping as Record<string, unknown>).email).toLowerCase() === String(input.customerEmail).toLowerCase());
-						if (!uMatch) return false;
-						const lines = Array.isArray(ord.lines) ? ord.lines : [];
-						return lines.some((l: Record<string, unknown>) => l.productId === prodId || l.productId === prodSlug);
-					});
-					if (matchingOrder) {
-						isVerifiedPurchase = true;
-					}
-				} catch {}
-			}
-
-			if (usePrisma) {
-				try {
-					const r = (await prisma.review.create({ data: { ...input, verified: isVerifiedPurchase } as unknown as Prisma.ReviewCreateInput })) as unknown as Review;
-					fileDb.insert("reviews", r as unknown as Record<string, unknown>);
-					return r;
-				} catch {}
-			}
 			const item = fileDb.insert("reviews", {
 				id: `rev-${Date.now().toString(36)}`,
 				visible: input.visible !== undefined ? Boolean(input.visible) : true,
 				helpful: 0,
-				verified: isVerifiedPurchase,
+				verified: Boolean(input.verified),
 				createdAt: new Date().toISOString(),
 				productSlug: prodSlug,
 				product: prod ? { id: prod.id, name: prod.name, slug: prod.slug } : null,
-				user: { name: input.customerName || input.author || "Customer" },
+				user: { name: (input as Record<string, unknown>).customerName || input.author || "Customer" },
 				...input,
 			});
 			return item as unknown as Review;
 		},
 		update: async (reviewId: string, data: Record<string, unknown>) => {
-			if (usePrisma) {
-				try {
-					const r = await prisma.review.update({ where: { id: reviewId }, data: data as never });
-					fileDb.update("reviews", reviewId, data);
-					return r;
-				} catch {}
+			if (hasDatabaseUrl) {
+				return await prisma.review.update({ where: { id: reviewId }, data: data as never });
 			}
+			assertDbReady();
 			return fileDb.update("reviews", reviewId, data);
 		},
 		updateVisibility: async (reviewId: string, visible: boolean) => {
-			if (usePrisma) {
-				try {
-					const r = await prisma.review.update({ where: { id: reviewId }, data: { visible } });
-					fileDb.update("reviews", reviewId, { visible });
-					return r;
-				} catch {}
+			if (hasDatabaseUrl) {
+				return await prisma.review.update({ where: { id: reviewId }, data: { visible } });
 			}
+			assertDbReady();
 			return fileDb.update("reviews", reviewId, { visible });
 		},
-		delete: async (reviewId: string) => {
-			if (usePrisma) {
-				try {
-					await prisma.review.delete({ where: { id: reviewId } });
-					fileDb.remove("reviews", reviewId);
-					return true;
-				} catch {}
+		delete: async (reviewId: string): Promise<boolean> => {
+			if (hasDatabaseUrl) {
+				await prisma.review.delete({ where: { id: reviewId } });
+				return true;
 			}
+			assertDbReady();
 			return Boolean(fileDb.remove("reviews", reviewId));
 		},
 	},
 	notifications: {
-		list: async (userId: string) => {
-			if (usePrisma) {
-				try { return (await prisma.notification.findMany({ where: { userId }, orderBy: { createdAt: "desc" } })) as unknown as Notification[]; } catch {}
+		list: async (userId: string): Promise<Notification[]> => {
+			if (hasDatabaseUrl) {
+				return (await prisma.notification.findMany({
+					where: { userId },
+					orderBy: { createdAt: "desc" },
+				})) as unknown as Notification[];
 			}
+			assertDbReady();
 			return [];
 		},
-		create: async (userId: string, title: string, body: string, type = "info") => {
-			if (usePrisma) {
-				try { return (await prisma.notification.create({ data: { userId, title, body, type } })) as unknown as Notification; } catch {}
+		create: async (userId: string, title: string, body: string, type = "info"): Promise<Notification> => {
+			if (hasDatabaseUrl) {
+				return (await prisma.notification.create({
+					data: { userId, title, body, type },
+				})) as unknown as Notification;
 			}
+			assertDbReady();
 			return { id: randomUUID(), userId, title, body, type, read: false, createdAt: now() };
 		},
 	},
 	settings: {
 		get: async (key: string) => {
-			if (usePrisma) {
-				try {
-					const s = await prisma.setting.findUnique({ where: { key } });
-					if (s) return s;
-				} catch {}
+			if (hasDatabaseUrl) {
+				return await prisma.setting.findUnique({ where: { key } });
 			}
-			return fileDb.findOne("settings", s => s.key === key);
+			assertDbReady();
+			return fileDb.findOne("settings", (s) => s.key === key);
 		},
 		set: async (key: string, value: unknown, group = "general") => {
-			if (usePrisma) {
-				try {
-					const s = await prisma.setting.upsert({ where: { key }, update: { value: value as never, group }, create: { key, value: value as never, group } });
-					fileDb.update("settings", { key }, { key, value, group });
-					return s;
-				} catch {}
+			if (hasDatabaseUrl) {
+				return await prisma.setting.upsert({
+					where: { key },
+					update: { value: value as never, group },
+					create: { key, value: value as never, group },
+				});
 			}
+			assertDbReady();
 			return fileDb.update("settings", { key }, { key, value, group });
 		},
 		all: async () => {
-			if (usePrisma) {
-				try { return await prisma.setting.findMany({ orderBy: { group: "asc" } }); } catch {}
+			if (hasDatabaseUrl) {
+				return await prisma.setting.findMany({ orderBy: { group: "asc" } });
 			}
+			assertDbReady();
 			return fileDb.findMany("settings");
 		},
 	},
 	wishlist: {
 		get: async (userId: string): Promise<string[]> => {
-			if (usePrisma) {
-				try {
-					const items = await prisma.wishlistItem.findMany({ where: { userId } });
-					return items.map((w: { productId: string }) => w.productId);
-				} catch {}
+			if (hasDatabaseUrl) {
+				const items = await prisma.wishlistItem.findMany({ where: { userId } });
+				return items.map((w: { productId: string }) => w.productId);
 			}
-			return fileDb.findMany("wishlistItems", w => w.userId === userId).map(w => String(w.productId));
+			assertDbReady();
+			return fileDb.findMany("wishlistItems", (w) => w.userId === userId).map((w) => String(w.productId));
 		},
 		getItemsWithProducts: async (userId: string): Promise<Product[]> => {
 			const ids = await store.wishlist.get(userId);
 			const all = await store.products.all();
 			return ids
-				.map(id => all.find(p => p.id === id || p.slug === id))
+				.map((id) => all.find((p) => p.id === id || p.slug === id))
 				.filter(Boolean) as Product[];
 		},
 		add: async (userId: string, productId: string): Promise<string[]> => {
-			if (usePrisma) {
-				try {
-					const existing = await prisma.wishlistItem.findUnique({
-						where: { userId_productId: { userId, productId } }
-					});
-					if (!existing) {
-						await prisma.wishlistItem.create({ data: { userId, productId } });
-					}
-					const items = await prisma.wishlistItem.findMany({ where: { userId } });
-					return items.map((w: { productId: string }) => w.productId);
-				} catch {}
+			if (hasDatabaseUrl) {
+				const existing = await prisma.wishlistItem.findUnique({
+					where: { userId_productId: { userId, productId } },
+				});
+				if (!existing) {
+					await prisma.wishlistItem.create({ data: { userId, productId } });
+				}
+				const items = await prisma.wishlistItem.findMany({ where: { userId } });
+				return items.map((w: { productId: string }) => w.productId);
 			}
-			const existing = fileDb.findOne("wishlistItems", w => w.userId === userId && w.productId === productId);
+			assertDbReady();
+			const existing = fileDb.findOne("wishlistItems", (w) => w.userId === userId && w.productId === productId);
 			if (!existing) {
 				fileDb.insert("wishlistItems", {
 					id: `wl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -791,40 +902,38 @@ export const store = {
 					createdAt: now(),
 				});
 			}
-			return fileDb.findMany("wishlistItems", w => w.userId === userId).map(w => String(w.productId));
+			return fileDb.findMany("wishlistItems", (w) => w.userId === userId).map((w) => String(w.productId));
 		},
 		remove: async (userId: string, productId: string): Promise<string[]> => {
-			if (usePrisma) {
-				try {
-					await prisma.wishlistItem.deleteMany({
-						where: { userId, productId }
-					});
-					const items = await prisma.wishlistItem.findMany({ where: { userId } });
-					return items.map((w: { productId: string }) => w.productId);
-				} catch {}
+			if (hasDatabaseUrl) {
+				await prisma.wishlistItem.deleteMany({
+					where: { userId, productId },
+				});
+				const items = await prisma.wishlistItem.findMany({ where: { userId } });
+				return items.map((w: { productId: string }) => w.productId);
 			}
-			const existing = fileDb.findOne("wishlistItems", w => w.userId === userId && w.productId === productId);
+			assertDbReady();
+			const existing = fileDb.findOne("wishlistItems", (w) => w.userId === userId && w.productId === productId);
 			if (existing) {
 				fileDb.remove("wishlistItems", String(existing.id));
 			}
-			return fileDb.findMany("wishlistItems", w => w.userId === userId).map(w => String(w.productId));
+			return fileDb.findMany("wishlistItems", (w) => w.userId === userId).map((w) => String(w.productId));
 		},
 		toggle: async (userId: string, productId: string): Promise<string[]> => {
-			if (usePrisma) {
-				try {
-					const existing = await prisma.wishlistItem.findUnique({
-						where: { userId_productId: { userId, productId } }
-					});
-					if (existing) {
-						await prisma.wishlistItem.delete({ where: { id: existing.id } });
-					} else {
-						await prisma.wishlistItem.create({ data: { userId, productId } });
-					}
-					const items = await prisma.wishlistItem.findMany({ where: { userId } });
-					return items.map((w: { productId: string }) => w.productId);
-				} catch {}
+			if (hasDatabaseUrl) {
+				const existing = await prisma.wishlistItem.findUnique({
+					where: { userId_productId: { userId, productId } },
+				});
+				if (existing) {
+					await prisma.wishlistItem.delete({ where: { id: existing.id } });
+				} else {
+					await prisma.wishlistItem.create({ data: { userId, productId } });
+				}
+				const items = await prisma.wishlistItem.findMany({ where: { userId } });
+				return items.map((w: { productId: string }) => w.productId);
 			}
-			const existing = fileDb.findOne("wishlistItems", w => w.userId === userId && w.productId === productId);
+			assertDbReady();
+			const existing = fileDb.findOne("wishlistItems", (w) => w.userId === userId && w.productId === productId);
 			if (existing) {
 				fileDb.remove("wishlistItems", String(existing.id));
 			} else {
@@ -835,7 +944,7 @@ export const store = {
 					createdAt: now(),
 				});
 			}
-			return fileDb.findMany("wishlistItems", w => w.userId === userId).map(w => String(w.productId));
+			return fileDb.findMany("wishlistItems", (w) => w.userId === userId).map((w) => String(w.productId));
 		},
 	},
 };

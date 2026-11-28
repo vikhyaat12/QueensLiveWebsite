@@ -1,6 +1,7 @@
 import "server-only";
 import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from "fs";
 import { join, resolve } from "path";
+import { assertDbReady } from "@/lib/prisma";
 
 import { DEFAULT_FOOTER_CONFIG } from "./footer-schema";
 
@@ -1629,6 +1630,7 @@ function getFileMtimeMs(): number {
 
 export const fileDb = {
   get(): LocalDbSchema {
+    assertDbReady();
     // Always check if the file on disk is newer than our cache.
     // This handles cross-thread/cross-worker writes seamlessly.
     const diskMtime = getFileMtimeMs();
@@ -1641,6 +1643,11 @@ export const fileDb = {
   },
 
   flush() {
+    assertDbReady();
+    if (process.env.NODE_ENV === "production") {
+      // In serverless production, synchronous disk writes to local-db.json are disabled
+      return;
+    }
     if (!_cachedData) return;
     ensureDataDir();
     try {
@@ -1651,12 +1658,14 @@ export const fileDb = {
   },
 
   save(partial: Partial<LocalDbSchema>) {
+    assertDbReady();
     const current = this.get();
     _cachedData = { ...current, ...partial };
     this.flush();
   },
 
   collection<K extends keyof LocalDbSchema>(name: K): LocalDbSchema[K] {
+    assertDbReady();
     const data = this.get();
     if (!Array.isArray(data[name])) {
       data[name] = [] as unknown as LocalDbSchema[K];
@@ -1665,6 +1674,7 @@ export const fileDb = {
   },
 
   insert<K extends keyof LocalDbSchema>(name: K, item: Record<string, unknown>) {
+    assertDbReady();
     const list = this.collection(name) as Array<Record<string, unknown>>;
     const record = {
       id: item.id || `rec-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
@@ -1678,6 +1688,7 @@ export const fileDb = {
   },
 
   update<K extends keyof LocalDbSchema>(name: K, identifier: string | { id?: string; slug?: string; key?: string }, patch: Record<string, unknown>) {
+    assertDbReady();
     const list = this.collection(name) as Array<Record<string, unknown>>;
     const idx = list.findIndex((item) => {
       if (typeof identifier === "string") {
@@ -1707,6 +1718,7 @@ export const fileDb = {
   },
 
   remove<K extends keyof LocalDbSchema>(name: K, identifier: string | { id?: string; slug?: string; key?: string }) {
+    assertDbReady();
     const list = this.collection(name) as Array<Record<string, unknown>>;
     const idx = list.findIndex((item) => {
       if (typeof identifier === "string") {
@@ -1727,11 +1739,13 @@ export const fileDb = {
   },
 
   findOne<K extends keyof LocalDbSchema>(name: K, predicate: (item: Record<string, unknown>) => boolean) {
+    assertDbReady();
     const list = this.collection(name) as Array<Record<string, unknown>>;
     return list.find(predicate) || null;
   },
 
   findMany<K extends keyof LocalDbSchema>(name: K, predicate?: (item: Record<string, unknown>) => boolean) {
+    assertDbReady();
     const list = this.collection(name) as Array<Record<string, unknown>>;
     return predicate ? list.filter(predicate) : [...list];
   },

@@ -16,7 +16,8 @@
     "db:push": "prisma db push",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate": "prisma migrate deploy",
-    "db:seed": "node prisma/seed.mjs"
+    "db:seed": "node prisma/seed.mjs",
+    "db:import": "node scripts/import-local-db-to-postgres.mjs"
   },
   "prisma": {
     "seed": "node prisma/seed.mjs"

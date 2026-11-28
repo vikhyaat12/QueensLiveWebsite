@@ -22,9 +22,11 @@ enum Role {
   distributor
   doctor
   employee
+  staff
   affiliate
   b2b_pending
   b2b_approved
+  b2b
 }
 
 enum OrderStatus {
@@ -91,6 +93,9 @@ model User {
   emailVerifyToken String?
   resetToken      String?
   resetExpires    DateTime?
+  status          String           @default("active")
+  tokenVersion    Int              @default(1)
+  permissions     Json?
   isActive        Boolean          @default(true)
   createdAt       DateTime         @default(now())
   updatedAt       DateTime         @updatedAt
@@ -180,6 +185,14 @@ model Product {
   taxMode         String?        @default("taxable")
   taxInclusive    Boolean        @default(false)
   taxRuleId       String?
+  sku             String?
+  preorderEnabled Boolean        @default(false)
+  preorderLabel   String?
+  preorderMessage String?
+  expectedDispatchDate String?
+  scarcityThreshold Int?         @default(5)
+  inventoryMessagingEnabled Boolean @default(true)
+  trackInventory  Boolean        @default(true)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
@@ -376,6 +389,13 @@ model Order {
   tax             Int             @default(0)
   total           Int
   trackingCode    String?
+  courier         String?
+  prescriptionKey String?
+  prescriptionFilename String?
+  prescriptionStatus   String?
+  prescriptionNotes    String?
+  donationAmount  Int?             @default(0)
+  invoiceNo       String?
   shipping        Json?
   notes           String?
   createdAt       DateTime        @default(now())
@@ -955,4 +975,442 @@ model TaxRule {
   updatedAt     DateTime @updatedAt
 
   @@index([active])
+}
+
+// ─── AUDIT LOGS ─────────────────────────────────────────────────────────────
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  action     String
+  actorId    String?
+  actorName  String?
+  actorEmail String?
+  targetType String?
+  targetId   String?
+  details    String?
+  metadata   Json?
+  ip         String?
+  userAgent  String?
+  status     String   @default("success")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([action])
+  @@index([actorId])
+  @@index([targetId])
+  @@index([createdAt])
+}
+
+// ─── INVENTORY & STOCK ──────────────────────────────────────────────────────
+
+model InventoryTransaction {
+  id          String   @id @default(cuid())
+  productId   String
+  productName String?
+  sku         String?
+  type        String   // purchase | sale | adjustment | return | damage
+  quantity    Int
+  qtyBefore   Int
+  qtyAfter    Int
+  reason      String?
+  orderId     String?
+  actor       String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([productId])
+  @@index([type])
+  @@index([orderId])
+  @@index([createdAt])
+}
+
+model BackInStockSubscription {
+  id          String   @id @default(cuid())
+  productId   String
+  productSlug String?
+  productName String?
+  email       String
+  phone       String?
+  status      String   @default("pending") // pending | notified | cancelled
+  notifiedAt  DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([productId, status])
+  @@index([email])
+}
+
+// ─── SUPPORT SYSTEM ─────────────────────────────────────────────────────────
+
+model SupportConversation {
+  id                  String              @id @default(cuid())
+  visitorId           String?
+  customerId          String?
+  customerName        String?
+  customerEmail       String?
+  customerPhone       String?
+  channel             String              @default("web_chat")
+  status              String              @default("open") // open | pending | resolved | closed
+  handlingMode        String              @default("ai")   // ai | human | hybrid
+  humanRequested      Boolean             @default(false)
+  assignedTo          String?
+  priority            String              @default("normal")
+  relevantOrderId     String?
+  unreadAdminCount    Int                 @default(0)
+  unreadCustomerCount Int                 @default(0)
+  lastMessage         String?
+  tags                Json?
+  metadata            Json?
+  ticketId            String?
+  ticketNumber        String?
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
+
+  messages            SupportMessage[]
+  attachments         SupportAttachment[]
+
+  @@index([status])
+  @@index([customerId])
+  @@index([visitorId])
+  @@index([assignedTo])
+  @@index([updatedAt])
+}
+
+model SupportMessage {
+  id             String              @id @default(cuid())
+  conversationId String
+  conversation   SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         String              // customer | agent | ai | system
+  senderName     String?
+  content        String
+  isInternal     Boolean             @default(false)
+  deliveryStatus String              @default("sent")
+  attachments    Json?
+  createdAt      DateTime            @default(now())
+
+  @@index([conversationId])
+  @@index([createdAt])
+}
+
+model SupportTicket {
+  id                          String                  @id @default(cuid())
+  ticketNumber                String                  @unique
+  subject                     String
+  description                 String?
+  category                    String                  @default("general")
+  priority                    String                  @default("normal")
+  status                      String                  @default("open")
+  customerId                  String?
+  customerName                String?
+  customerEmail               String?
+  conversationId              String?
+  conversationIds             Json?
+  orderId                     String?
+  productId                   String?
+  assignedTo                  String?
+  tags                        Json?
+  attachments                 Json?
+  reopenedAt                  DateTime?
+  firstResponseAt             DateTime?
+  resolvedAt                  DateTime?
+  resolutionNote              String?
+  resolutionVisibleToCustomer Boolean                 @default(false)
+  mergedFromIds               Json?
+  createdAt                   DateTime                @default(now())
+  updatedAt                   DateTime                @updatedAt
+
+  timeline                    SupportTicketTimeline[]
+
+  @@index([status])
+  @@index([customerId])
+  @@index([orderId])
+  @@index([ticketNumber])
+}
+
+model SupportTicketTimeline {
+  id         String        @id @default(cuid())
+  ticketId   String
+  ticket     SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  type       String        // note | status_change | assignment | email | message
+  actorId    String?
+  actorName  String?
+  actorRole  String?
+  content    String
+  isInternal Boolean       @default(false)
+  metadata   Json?
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+
+  @@index([ticketId])
+}
+
+model SupportAttachment {
+  id             String               @id @default(cuid())
+  storageKey     String?
+  filename       String
+  mimeType       String?
+  size           Int?
+  conversationId String?
+  conversation   SupportConversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  messageId      String?
+  ticketId       String?
+  ownerId        String?
+  visitorId      String?
+  url            String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([conversationId])
+  @@index([ticketId])
+}
+
+model SupportAuditLog {
+  id         String   @id @default(cuid())
+  action     String
+  actorId    String?
+  actorName  String?
+  actorRole  String?
+  targetType String?
+  targetId   String?
+  details    String?
+  createdAt  DateTime @default(now())
+
+  @@index([action])
+  @@index([targetId])
+}
+
+// ─── STORE LOCATIONS ────────────────────────────────────────────────────────
+
+model StoreLocation {
+  id              String   @id @default(cuid())
+  name            String
+  type            String   @default("retail") // retail | clinic | pharmacy | warehouse
+  contactPerson   String?
+  phone           String?
+  whatsapp        String?
+  email           String?
+  address         String
+  city            String
+  state           String
+  pincode         String
+  country         String   @default("India")
+  latitude        Float?
+  longitude       Float?
+  region          String?
+  productsHandled Json?
+  openingHours    Json?
+  website         String?
+  directionsUrl   String?
+  description     String?
+  isAuthorized    Boolean  @default(true)
+  isFeatured      Boolean  @default(false)
+  isActive        Boolean  @default(true)
+  isVisible       Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([city])
+  @@index([state])
+  @@index([isActive, isVisible])
+}
+
+// ─── CAREERS ────────────────────────────────────────────────────────────────
+
+model CareerJob {
+  id                      String              @id @default(cuid())
+  title                   String
+  slug                    String              @unique
+  jobId                   String?
+  department              String
+  location                String
+  workMode                String              @default("on_site") // on_site | remote | hybrid
+  employmentType          String              @default("full_time") // full_time | part_time | contract
+  experience              String?
+  qualification           String?
+  salaryRange             String?
+  description             String
+  responsibilities        Json?
+  requirements            Json?
+  skills                  Json?
+  preferredQualifications Json?
+  benefits                Json?
+  deadline                DateTime?
+  applicationEmail        String?
+  featured                Boolean             @default(false)
+  active                  Boolean             @default(true)
+  published               Boolean             @default(true)
+  sortOrder               Int                 @default(0)
+  createdAt               DateTime            @default(now())
+  updatedAt               DateTime            @updatedAt
+
+  applications            CareerApplication[]
+
+  @@index([department])
+  @@index([active, published])
+}
+
+model CareerApplication {
+  id             String     @id @default(cuid())
+  jobId          String?
+  job            CareerJob? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  name           String
+  email          String
+  phone          String?
+  position       String
+  location       String?
+  experience     String?
+  message        String?
+  resumeUrl      String?
+  resumeFileName String?
+  resumeFileSize Int?
+  status         String     @default("submitted") // submitted | reviewing | shortlisted | rejected | hired
+  notes          String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  @@index([jobId])
+  @@index([email])
+  @@index([status])
+}
+
+// ─── SEO REDIRECTS ──────────────────────────────────────────────────────────
+
+model Redirect {
+  id            String   @id @default(cuid())
+  source        String   @unique
+  destination   String
+  statusCode    Int      @default(308)
+  contentType   String?
+  contentId     String?
+  active        Boolean  @default(true)
+  autoGenerated Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([source])
+  @@index([active])
+}
+
+// ─── GATEWAY & SHIPPING CONFIGURATIONS ──────────────────────────────────────
+
+model PaymentGatewayConfig {
+  id                  String   @id @default(cuid())
+  provider            String   @unique // razorpay | cashfree | cod
+  displayName         String
+  description         String?
+  icon                String?
+  mode                String   @default("test") // test | live
+  enabled             Boolean  @default(false)
+  isConfigured        Boolean  @default(false)
+  credentials         Json?
+  sort                Int      @default(0)
+  supportedCurrencies Json?
+  supportsRefunds     Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([enabled])
+}
+
+model ShippingProviderConfig {
+  id           String   @id @default(cuid())
+  provider     String   @unique // delhivery | shiprocket | standard | pickup
+  name         String
+  description  String?
+  icon         String?
+  enabled      Boolean  @default(false)
+  isDefault    Boolean  @default(false)
+  mode         String   @default("test")
+  isConfigured Boolean  @default(false)
+  credentials  Json?
+  sort         Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([enabled])
+}
+
+// ─── MARKETING & ANALYTICS ──────────────────────────────────────────────────
+
+model MarketingCampaign {
+  id            String    @id @default(cuid())
+  type          String    // flash_sale | bundle | referral | seasonal
+  title         String
+  products      Json?
+  dealPrice     Int?
+  originalPrice Int?
+  discount      Int?
+  startDate     DateTime?
+  endDate       DateTime?
+  quantityLimit Int?
+  maxPerUser    Int?
+  active        Boolean   @default(true)
+  badge         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([active])
+}
+
+model AnalyticsEvent {
+  id          String   @id @default(cuid())
+  eventId     String?
+  event       String   // page_view | product_view | add_to_cart | checkout_start | purchase
+  page        String?
+  product     String?
+  productSlug String?
+  category    String?
+  sessionId   String?
+  visitorId   String?
+  userId      String?
+  device      String?
+  browser     String?
+  source      String?
+  medium      String?
+  campaign    String?
+  utmSource   String?
+  utmMedium   String?
+  utmCampaign String?
+  ip          String?
+  metadata    Json?
+  timestamp   DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([event])
+  @@index([productSlug])
+  @@index([sessionId])
+  @@index([visitorId])
+  @@index([createdAt])
+}
+
+model EmailLog {
+  id             String   @id @default(cuid())
+  templateId     String
+  recipientEmail String
+  recipientName  String?
+  subject        String?
+  status         String   @default("sent") // sent | failed | queued
+  idempotencyKey String?  @unique
+  provider       String?  @default("resend")
+  error          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([recipientEmail])
+  @@index([idempotencyKey])
+  @@index([createdAt])
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  endpoint  String   @unique
+  p256dh    String?
+  auth      String?
+  userId    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
 }

@@ -1,4 +1,5 @@
 import { fileDb } from "@/lib/commerce/file-db";
+import { prisma, hasDatabaseUrl, isProduction } from "@/lib/prisma";
 import { randomBytes } from "crypto";
 
 export interface AccessAuditEvent {
@@ -47,6 +48,42 @@ export async function logAccessAuditEvent(event: Omit<AccessAuditEvent, "id" | "
     id: auditId,
     createdAt: new Date().toISOString(),
   };
+
+  if (hasDatabaseUrl) {
+    try {
+      await prisma.auditLog.create({
+        data: {
+          id: record.id,
+          action: record.action,
+          actorId: record.actorId,
+          actorName: record.actorName,
+          actorEmail: record.actorEmail,
+          targetType: "user",
+          targetId: record.targetId,
+          details: record.details,
+          metadata: {
+            targetName: record.targetName,
+            targetEmail: record.targetEmail,
+            previousRole: record.previousRole,
+            newRole: record.newRole,
+            previousPermissions: record.previousPermissions,
+            newPermissions: record.newPermissions,
+            reason: record.reason,
+          },
+          ip: record.ip,
+          userAgent: record.userAgent,
+          status: record.status,
+          createdAt: new Date(record.createdAt),
+        },
+      });
+      return record;
+    } catch (e) {
+      console.error("Failed to write access audit log to PostgreSQL:", e);
+      if (isProduction) {
+        return record;
+      }
+    }
+  }
 
   try {
     fileDb.insert("auditLogs", record as unknown as Record<string, unknown>);

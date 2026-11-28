@@ -1,10 +1,10 @@
 import "server-only";
 import { randomBytes } from "crypto";
-import { prisma } from "@/lib/prisma";
+import { prisma, hasDatabaseUrl, isProduction, assertDbReady } from "@/lib/prisma";
 import { fileDb } from "./file-db";
 import { store } from "./store";
 
-const usePrisma = Boolean(process.env.DATABASE_URL);
+const usePrisma = hasDatabaseUrl;
 const now = () => new Date().toISOString();
 
 // ─── COUPONS ─────────────────────────────────────────────────────────────────

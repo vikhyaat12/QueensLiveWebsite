@@ -10,11 +10,12 @@ import QueensCareFooter from "./QueensCareFooter";
 import WhatsAppConnect from "./WhatsAppConnect";
 import SectionRenderer from "./homepage/SectionRenderer";
 import UniversalPromoRenderer from "./promotions/UniversalPromoRenderer";
-import type { HomeShared, Product, BlogPostItem } from "./homepage/shared";
+import type { HomeShared, Product, BlogPostItem, FAQItem } from "./homepage/shared";
 export default function QueensCareExperience() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [blogPosts, setBlogPosts] = useState<BlogPostItem[]>([]);
+  const [faqs, setFaqs] = useState<FAQItem[]>([]);
   const [cartCount, setCartCount] = useState(0);
   const [wish, setWish] = useState<string[]>([]);
   const [search, setSearch] = useState("");
@@ -84,6 +85,7 @@ export default function QueensCareExperience() {
     fetch("/api/homepage").then(r=>r.json()).then(d=>{ if(d.sections?.length) setHpSections(d.sections); }).catch(()=>{});
     fetch("/api/social-links").then(r=>r.json()).then(d=>{ setSocialLinks(d.links || []); }).catch(()=>{});
     fetch("/api/blog").then(r=>r.json()).then(d=>{ if(d.posts?.length) setBlogPosts(d.posts); }).catch(()=>{});
+    fetch("/api/faqs").then(r=>r.json()).then(d=>{ if(Array.isArray(d.faqs)) setFaqs(d.faqs); }).catch(()=>{});
     fetch("/api/pages").then(r=>r.json()).then(d=>{ if(d.pages) setPageSettings(d.pages); }).catch(()=>{});
     fetch("/api/testimonials").then(r=>r.json()).then(d=>{ if(d.testimonials?.length) setTestimonials(d.testimonials); }).catch(()=>{});
   }, []);
@@ -177,7 +179,23 @@ export default function QueensCareExperience() {
   }, []);
 
   const toggleWish = (name: string) => setWish((items) => items.includes(name) ? items.filter((item) => item !== name) : [...items, name]);
-  const subscribe = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setNotice("You're on the Queens Care list. Thank you."); };
+  const subscribe = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const email = String(new FormData(form).get("email") || "").trim();
+    try {
+      const response = await fetch("/api/newsletter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const data = await response.json().catch(() => ({}));
+      setNotice(response.ok ? "You're on the Queens Care list. Thank you." : String(data.error || "We couldn't save that subscription."));
+      if (response.ok) form.reset();
+    } catch {
+      setNotice("We couldn't save that subscription. Please try again.");
+    }
+  };
   
   // Dynamic Section Engine
   const sortedSections = useMemo(() => {
@@ -230,7 +248,7 @@ export default function QueensCareExperience() {
   const isMarqueeActive = marqueeSection ? (marqueeSection.active !== false && marqueeSection.visible !== false) : true;
   const shared: HomeShared = {
     loading, products, search, setSearch, shown, wish, toggleWish, add, setQuizOpen,
-    testimonials, testimonialIndex, setTestimonialIndex, subscribe, getHpContent, blogPosts,
+    testimonials, testimonialIndex, setTestimonialIndex, subscribe, getHpContent, blogPosts, faqs,
     logoUrl, logoFailed, logoHeight, logoMaxWidth, logoRetryCount, setLogoRetryCount, setLogoFailed,
     menu, setMenu, headerNav,
     searchOpen, setSearchOpen, startVoiceSearch, setStartVoiceSearch, setNotice, cartCount, user,
