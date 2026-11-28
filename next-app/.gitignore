@@ -36,6 +36,10 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
+# local database file (prevent credentials/test PII leakage into git)
+data/local-db.json
+data/*.tmp
+
 # vercel
 .vercel
 
